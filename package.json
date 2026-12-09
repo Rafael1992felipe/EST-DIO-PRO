@@ -1,0 +1,12 @@
+{
+  "name": "estudio-pro",
+  "version": "2.0.0",
+  "description": "Estúdio Pro - Teleprompter & React",
+  "dependencies": {
+    "@capacitor/core": "^6.0.0",
+    "@capacitor/android": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0"
+  }
+}

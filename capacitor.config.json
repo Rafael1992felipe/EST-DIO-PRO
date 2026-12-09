@@ -1,0 +1,8 @@
+{
+  "appId": "com.estudiopro.app",
+  "appName": "Estúdio Pro",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
