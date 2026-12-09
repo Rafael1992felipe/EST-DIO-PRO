@@ -245,6 +245,7 @@
     </div>
     <div class="row" style="gap:6px">
       <button class="icon-btn" id="btnCountdown" title="Contagem regressiva">3s</button>
+      <button class="icon-btn" id="btnCamZoom" title="Ajustar zoom da câmera">1x</button>
       <button class="icon-btn" id="btnFlip" title="Trocar câmera">🔄</button>
       <button class="icon-btn" id="btnClean" title="Limpar controles">👁️</button>
       <button class="icon-btn" id="btnFullscreen" title="Tela cheia">⛶</button>
@@ -422,11 +423,14 @@ Aperte REC para começar a gravar com rolagem automática!</div>
 (() => {
   const canvas = document.getElementById('stage');
   const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   const camVideo = document.getElementById('camVideo');
   const reactVideo = document.getElementById('reactVideo');
 
   let camStream = null;
   let facingMode = 'user';
+  let camZoom = 1.0;
   let layout = 'full';
   let images = [];
   let activeSlot = 'A';
@@ -510,7 +514,12 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     if (camStream) camStream.getTracks().forEach(t => t.stop());
     try {
       camStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode, width: { ideal: 1080 }, height: { ideal: 1920 } },
+        video: {
+          facingMode,
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+          frameRate: { ideal: 30 }
+        },
         audio: { echoCancellation: true, noiseSuppression: true }
       });
       camVideo.srcObject = camStream;
@@ -670,15 +679,15 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     const mediaPrimary = hasReactVideo ? reactVideo : imgA;
 
     if (layout === 'full') {
-      drawCover(camVideo, 0, 0, 1080, 1920, mirrorCam);
+      drawCover(camVideo, 0, 0, 1080, 1920, mirrorCam, camZoom);
     } else if (layout === 'split') {
       drawPrintCard(mediaPrimary, 0, 0, 1080, 960);
-      drawCover(camVideo, 0, 960, 1080, 960, mirrorCam);
+      drawCover(camVideo, 0, 960, 1080, 960, mirrorCam, camZoom);
       ctx.fillStyle = '#facc15'; ctx.fillRect(0, 957, 1080, 6);
     } else if (layout === 'double') {
       drawPrintCard(imgA, 0, 0, 540, 920);
       drawPrintCard(imgB || imgA, 540, 0, 540, 920);
-      drawCover(camVideo, 0, 920, 1080, 1000, mirrorCam);
+      drawCover(camVideo, 0, 920, 1080, 1000, mirrorCam, camZoom);
       ctx.fillStyle = '#facc15'; ctx.fillRect(0, 917, 1080, 6);
     } else if (layout === 'pip') {
       drawPrintCard(mediaPrimary, 0, 0, 1080, 1920);
@@ -686,7 +695,7 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       ctx.save();
       ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 25;
       ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 26); ctx.clip();
-      drawCover(camVideo, px, py, pw, ph, mirrorCam);
+      drawCover(camVideo, px, py, pw, ph, mirrorCam, camZoom);
       ctx.restore();
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 6;
       ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 26); ctx.stroke();
@@ -767,6 +776,10 @@ Aperte REC para começar a gravar com rolagem automática!</div>
   document.getElementById('btnCountdown').onclick = (e) => {
     countdownSecs = countdownSecs === 3 ? 5 : countdownSecs === 5 ? 0 : 3;
     e.target.textContent = countdownSecs + 's';
+  };
+  document.getElementById('btnCamZoom').onclick = (e) => {
+    camZoom = camZoom === 1.0 ? 0.85 : camZoom === 0.85 ? 0.75 : 1.0;
+    e.target.textContent = camZoom === 1.0 ? '1x' : camZoom + 'x';
   };
   document.getElementById('btnFlip').onclick = () => {
     facingMode = facingMode === 'user' ? 'environment' : 'user';
