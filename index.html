@@ -9,11 +9,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Estúdio Pro" />
   <link rel="manifest" href="manifest.json" />
-  <title>Estúdio Pro v2.0 — Teleprompter & React</title>
+  <title>Estúdio Pro v2.1 — Vertical & Horizontal</title>
   <style>
     :root {
       --bg: #09090b;
-      --panel: rgba(15, 15, 20, 0.88);
+      --panel: rgba(15, 15, 20, 0.90);
       --border: rgba(255, 255, 255, 0.14);
       --accent: #ef4444;
       --accent2: #facc15;
@@ -33,11 +33,8 @@
       background: #000;
     }
     #stage {
-      width: 100%; height: 100%; object-fit: cover; display: block;
+      width: 100%; height: 100%; object-fit: contain; display: block;
       background: #000;
-    }
-    @media (min-aspect-ratio: 10/16) {
-      #stage { width: auto; height: 100%; max-width: 100%; aspect-ratio: 9/16; }
     }
 
     /* Top Bar */
@@ -54,13 +51,13 @@
       padding: 6px 10px; font-size: 12px; font-weight: 600; color: var(--text);
     }
     .icon-btn {
-      width: 36px; height: 36px; border-radius: 50%;
+      min-width: 36px; height: 36px; padding: 0 8px; border-radius: 999px;
       background: rgba(10, 10, 14, 0.72); backdrop-filter: blur(10px);
       border: 1px solid var(--border); color: var(--text);
       display: inline-flex; align-items: center; justify-content: center;
-      font-size: 15px; cursor: pointer;
+      font-size: 13px; font-weight: 700; cursor: pointer;
     }
-    .icon-btn.active { background: var(--accent); border-color: var(--accent); }
+    .icon-btn.active { background: var(--accent2); border-color: var(--accent2); color: #09090b; }
     .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
     .rec-dot.live { background: #ef4444; box-shadow: 0 0 8px #ef4444; animation: pulse 1s infinite; }
     .rec-dot.paused { background: #facc15; }
@@ -121,7 +118,7 @@
     /* Draggable & Resizable Teleprompter */
     #prompter {
       position: fixed; top: 56px; left: 50%; transform: translateX(-50%);
-      width: min(92vw, 380px); height: 190px;
+      width: min(92vw, 420px); height: 190px;
       background: rgba(0, 0, 0, 0.58); backdrop-filter: blur(6px);
       border: 1px solid rgba(255,255,255,0.22); border-radius: 14px;
       z-index: 28; display: flex; flex-direction: column; overflow: hidden;
@@ -161,9 +158,23 @@
       border-bottom-right-radius: 14px;
     }
 
+    /* Compact Landscape UI for Phones */
+    @media (orientation: landscape) and (max-height: 560px) {
+      .topbar { top: 6px; }
+      .icon-btn { min-width: 32px; height: 32px; font-size: 12px; }
+      .layouts { bottom: 68px; padding: 3px; }
+      .layout-btn { padding: 4px 9px; font-size: 10px; }
+      .dock { bottom: 6px; justify-content: center; gap: 14px; }
+      .dock-btn { padding: 5px 10px; min-width: 52px; font-size: 10px; }
+      .rec-btn { width: 52px; height: 52px; border-width: 3px; }
+      .rec-btn .inner { width: 18px; height: 18px; }
+      .pause-btn { width: 40px; height: 40px; }
+      #prompter { top: 44px; height: 135px; }
+    }
+
     /* Slide-Up Drawers */
     .drawer {
-      position: fixed; left: 0; right: 0; bottom: 0; max-height: 76vh;
+      position: fixed; left: 0; right: 0; bottom: 0; max-height: 82vh;
       background: var(--panel); backdrop-filter: blur(18px);
       border-top: 1px solid var(--border); border-radius: 20px 20px 0 0;
       padding: 14px 16px calc(env(safe-area-inset-bottom, 12px) + 16px);
@@ -222,7 +233,7 @@
     }
     #exportModal.show { display: flex; }
     .modal-card {
-      width: 100%; max-width: 380px; background: #111116; border: 1px solid var(--border);
+      width: 100%; max-width: 440px; background: #111116; border: 1px solid var(--border);
       border-radius: 18px; padding: 16px; text-align: center;
     }
     .modal-card video { width: 100%; max-height: 52vh; border-radius: 12px; background: #000; margin: 10px 0; }
@@ -244,6 +255,7 @@
       <div class="vu-wrap" title="Áudio"><div id="vuFill" class="vu-fill"></div></div>
     </div>
     <div class="row" style="gap:6px">
+      <button class="icon-btn" id="btnOrient" title="Alternar Vertical (9:16) / Horizontal (16:9)">9:16</button>
       <button class="icon-btn" id="btnCountdown" title="Contagem regressiva">3s</button>
       <button class="icon-btn" id="btnCamZoom" title="Ajustar zoom da câmera">1x</button>
       <button class="icon-btn" id="btnFlip" title="Trocar câmera">🔄</button>
@@ -267,6 +279,7 @@
       <div class="guide-line" id="guideLine"></div>
       <div id="prompterText">Cole seu roteiro na aba "Roteiro" aqui embaixo!
 
+• Toque em 9:16 ou 16:9 no topo para alternar Vertical / Horizontal.
 • Arraste esta caixa pela barra superior para qualquer lugar da tela.
 • Puxe o canto inferior direito para redimensionar.
 • Este texto NÃO aparece no vídeo gravado.
@@ -351,7 +364,7 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       <button class="btn" onclick="closeDrawers()">Fechar</button>
     </div>
     <div class="field">
-      <textarea id="scriptInput" rows="6" placeholder="Cole seu roteiro de 60s aqui..."></textarea>
+      <textarea id="scriptInput" rows="6" placeholder="Cole seu roteiro aqui..."></textarea>
     </div>
     <div class="field">
       <label>Velocidade de Rolagem <span id="spdVal">35</span></label>
@@ -423,8 +436,6 @@ Aperte REC para começar a gravar com rolagem automática!</div>
 (() => {
   const canvas = document.getElementById('stage');
   const ctx = canvas.getContext('2d');
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
   const camVideo = document.getElementById('camVideo');
   const reactVideo = document.getElementById('reactVideo');
 
@@ -452,6 +463,7 @@ Aperte REC para começar a gravar com rolagem automática!</div>
   const prompterText = document.getElementById('prompterText');
 
   const state = {
+    orientation: 'vertical', // 'vertical' (9:16) | 'horizontal' (16:9)
     speed: 35, fontSize: 20, opacity: 0.58, guide: true, mirror: false, autoScroll: true,
     zoom: 1, posY: 0, frame: true,
     bannerOn: false, bannerText: 'URGENTE: VEJA O QUE ESTÁ ACONTECENDO EM BRASÍLIA',
@@ -488,6 +500,45 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     } catch (e) {}
   }
 
+  function clampPrompter() {
+    const rect = prompter.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const maxW = Math.max(200, window.innerWidth - 16);
+    const maxH = Math.max(100, window.innerHeight - 110);
+    const w = Math.min(rect.width, maxW);
+    const h = Math.min(rect.height, maxH);
+    const l = Math.max(4, Math.min(window.innerWidth - w - 4, rect.left));
+    const t = Math.max(4, Math.min(window.innerHeight - h - 4, rect.top));
+    prompter.style.transform = 'none';
+    prompter.style.width = w + 'px';
+    prompter.style.height = h + 'px';
+    prompter.style.left = l + 'px';
+    prompter.style.top = t + 'px';
+  }
+
+  function applyOrientation(reinitCam = false) {
+    const isHoriz = state.orientation === 'horizontal';
+    canvas.width = isHoriz ? 1920 : 1080;
+    canvas.height = isHoriz ? 1080 : 1920;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    const btnOrient = document.getElementById('btnOrient');
+    btnOrient.textContent = isHoriz ? '16:9' : '9:16';
+    btnOrient.classList.toggle('active', isHoriz);
+
+    try {
+      if (isHoriz && screen.orientation?.lock) {
+        screen.orientation.lock('landscape').catch(() => {});
+      } else if (!isHoriz && screen.orientation?.unlock) {
+        screen.orientation.unlock();
+      }
+    } catch (e) {}
+
+    if (reinitCam) initCamera();
+    setTimeout(clampPrompter, 120);
+  }
+
   function applyUI() {
     document.getElementById('prompterSpeed').value = state.speed;
     document.getElementById('spdVal').textContent = state.speed;
@@ -508,16 +559,18 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     document.getElementById('bannerPos').value = state.bannerPos;
   }
   applyUI();
+  applyOrientation(false);
 
   // Camera + Audio init
   async function initCamera() {
     if (camStream) camStream.getTracks().forEach(t => t.stop());
+    const isHoriz = state.orientation === 'horizontal';
     try {
       camStream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode,
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
+          width: { ideal: isHoriz ? 1920 : 1080 },
+          height: { ideal: isHoriz ? 1080 : 1920 },
           frameRate: { ideal: 30 }
         },
         audio: { echoCancellation: true, noiseSuppression: true }
@@ -538,7 +591,7 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       analyser.fftSize = 256;
       vuData = new Uint8Array(analyser.frequencyBinCount);
     }
-    if (micSource) try { micSource.disconnect(); } catch(e){}
+    if (micSource) try { micSource.disconnect(); } catch (e) {}
     if (camStream && camStream.getAudioTracks().length) {
       micSource = audioCtx.createMediaStreamSource(camStream);
       micSource.connect(analyser);
@@ -581,8 +634,10 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       ctx.fillStyle = '#18181b';
       ctx.fillRect(x, y, w, h);
       ctx.fillStyle = '#71717a';
-      ctx.font = 'bold 34px sans-serif';
+      const fSize = Math.max(20, Math.min(34, Math.floor(w / 24)));
+      ctx.font = `bold ${fSize}px sans-serif`;
       ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
       ctx.fillText('Adicione um Print ou Vídeo na aba Mídia', x + w / 2, y + h / 2);
       return;
     }
@@ -608,10 +663,17 @@ Aperte REC para começar a gravar com rolagem automática!</div>
 
   function drawBanner() {
     if (!state.bannerOn || !state.bannerText.trim()) return;
+    const W = canvas.width, H = canvas.height;
+    const isHoriz = W > H;
     const text = state.bannerText.trim().toUpperCase();
-    const padX = 36, maxW = canvas.width - 80;
-    ctx.font = '900 42px -apple-system, BlinkMacSystemFont, sans-serif';
-    // Wrap text up to 2 lines
+    const padX = 36;
+    const maxW = isHoriz ? Math.min(W - 180, 1480) : W - 80;
+    const boxX = (W - maxW) / 2;
+
+    ctx.font = isHoriz
+      ? '900 44px -apple-system, BlinkMacSystemFont, sans-serif'
+      : '900 42px -apple-system, BlinkMacSystemFont, sans-serif';
+
     const words = text.split(' ');
     let lines = [], cur = '';
     for (const w of words) {
@@ -620,12 +682,12 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       else cur = test;
     }
     if (cur) lines.push(cur);
-    lines = lines.slice(0, 3);
+    lines = lines.slice(0, isHoriz ? 2 : 3);
 
     const lineH = 54, boxH = lines.length * lineH + 34;
-    let y = 960 - boxH / 2;
-    if (state.bannerPos === 'top') y = 140;
-    if (state.bannerPos === 'bottom') y = canvas.height - boxH - 220;
+    let y = (H - boxH) / 2;
+    if (state.bannerPos === 'top') y = isHoriz ? 48 : 140;
+    if (state.bannerPos === 'bottom') y = H - boxH - (isHoriz ? 56 : 220);
 
     let bg = '#dc2626', fg = '#ffffff', border = '#facc15';
     if (state.bannerStyle === 'impacto') { bg = '#facc15'; fg = '#09090b'; border = '#09090b'; }
@@ -634,7 +696,7 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 20;
     ctx.fillStyle = bg;
-    ctx.beginPath(); ctx.roundRect(40, y, maxW, boxH, 18); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(boxX, y, maxW, boxH, 18); ctx.fill();
     ctx.lineWidth = 5; ctx.strokeStyle = border; ctx.stroke();
     ctx.restore();
 
@@ -642,7 +704,7 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     lines.forEach((ln, i) => {
-      ctx.fillText(ln, canvas.width / 2, y + 17 + lineH * (i + 0.5));
+      ctx.fillText(ln, W / 2, y + 17 + lineH * (i + 0.5));
     });
   }
 
@@ -673,25 +735,44 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     }
 
     // Draw Canvas
+    const W = canvas.width, H = canvas.height;
+    const isHoriz = W > H;
+
     ctx.fillStyle = '#09090b';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, W, H);
     const mirrorCam = facingMode === 'user';
     const mediaPrimary = hasReactVideo ? reactVideo : imgA;
 
     if (layout === 'full') {
-      drawCover(camVideo, 0, 0, 1080, 1920, mirrorCam, camZoom);
+      drawCover(camVideo, 0, 0, W, H, mirrorCam, camZoom);
     } else if (layout === 'split') {
-      drawPrintCard(mediaPrimary, 0, 0, 1080, 960);
-      drawCover(camVideo, 0, 960, 1080, 960, mirrorCam, camZoom);
-      ctx.fillStyle = '#facc15'; ctx.fillRect(0, 957, 1080, 6);
+      if (isHoriz) {
+        drawPrintCard(mediaPrimary, 0, 0, W / 2, H);
+        drawCover(camVideo, W / 2, 0, W / 2, H, mirrorCam, camZoom);
+        ctx.fillStyle = '#facc15'; ctx.fillRect(W / 2 - 3, 0, 6, H);
+      } else {
+        drawPrintCard(mediaPrimary, 0, 0, W, H / 2);
+        drawCover(camVideo, 0, H / 2, W, H / 2, mirrorCam, camZoom);
+        ctx.fillStyle = '#facc15'; ctx.fillRect(0, H / 2 - 3, W, 6);
+      }
     } else if (layout === 'double') {
-      drawPrintCard(imgA, 0, 0, 540, 920);
-      drawPrintCard(imgB || imgA, 540, 0, 540, 920);
-      drawCover(camVideo, 0, 920, 1080, 1000, mirrorCam, camZoom);
-      ctx.fillStyle = '#facc15'; ctx.fillRect(0, 917, 1080, 6);
+      if (isHoriz) {
+        drawPrintCard(imgA, 0, 0, W / 2, H / 2);
+        drawPrintCard(imgB || imgA, 0, H / 2, W / 2, H / 2);
+        drawCover(camVideo, W / 2, 0, W / 2, H, mirrorCam, camZoom);
+        ctx.fillStyle = '#facc15'; ctx.fillRect(W / 2 - 3, 0, 6, H);
+      } else {
+        drawPrintCard(imgA, 0, 0, W / 2, 920);
+        drawPrintCard(imgB || imgA, W / 2, 0, W / 2, 920);
+        drawCover(camVideo, 0, 920, W, H - 920, mirrorCam, camZoom);
+        ctx.fillStyle = '#facc15'; ctx.fillRect(0, 917, W, 6);
+      }
     } else if (layout === 'pip') {
-      drawPrintCard(mediaPrimary, 0, 0, 1080, 1920);
-      const pw = 360, ph = 520, px = 1080 - pw - 36, py = 1920 - ph - 180;
+      drawPrintCard(mediaPrimary, 0, 0, W, H);
+      const pw = isHoriz ? 460 : 360;
+      const ph = isHoriz ? 280 : 520;
+      const px = W - pw - (isHoriz ? 40 : 36);
+      const py = H - ph - (isHoriz ? 40 : 180);
       ctx.save();
       ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 25;
       ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 26); ctx.clip();
@@ -725,19 +806,21 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     }
     const mixedStream = new MediaStream(tracks);
     const mime = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4'
-               : MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus'
-               : 'video/webm';
+      : MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus'
+      : 'video/webm';
 
+    const bps = state.orientation === 'horizontal' ? 8000000 : 6000000;
     chunks = [];
-    recorder = new MediaRecorder(mixedStream, { mimeType: mime, videoBitsPerSecond: 6000000 });
+    recorder = new MediaRecorder(mixedStream, { mimeType: mime, videoBitsPerSecond: bps });
     recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     recorder.onstop = () => {
       const blob = new Blob(chunks, { type: mime });
       const url = URL.createObjectURL(blob);
       const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+      const tag = state.orientation === 'horizontal' ? '16x9' : '9x16';
       const dl = document.getElementById('downloadLink');
       dl.href = url;
-      dl.download = `estudio-pro-${Date.now()}.${ext}`;
+      dl.download = `estudio-pro-${tag}-${Date.now()}.${ext}`;
       document.getElementById('previewPlayback').src = url;
       document.getElementById('exportModal').classList.add('show');
     };
@@ -773,6 +856,15 @@ Aperte REC para começar a gravar com rolagem automática!</div>
   };
 
   // Topbar Controls
+  document.getElementById('btnOrient').onclick = () => {
+    if (isRecording) {
+      alert('Pare a gravação antes de alternar entre 9:16 e 16:9.');
+      return;
+    }
+    state.orientation = state.orientation === 'vertical' ? 'horizontal' : 'vertical';
+    applyOrientation(true);
+    saveState();
+  };
   document.getElementById('btnCountdown').onclick = (e) => {
     countdownSecs = countdownSecs === 3 ? 5 : countdownSecs === 5 ? 0 : 3;
     e.target.textContent = countdownSecs + 's';
@@ -890,8 +982,11 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     e.target.classList.toggle('on', scrolling);
   };
   document.getElementById('btnResetPos').onclick = () => {
-    prompter.style.left = '50%'; prompter.style.top = '56px';
-    prompter.style.width = 'min(92vw, 380px)'; prompter.style.height = '190px';
+    const isLand = window.innerWidth > window.innerHeight;
+    prompter.style.left = '50%';
+    prompter.style.top = isLand ? '44px' : '56px';
+    prompter.style.width = isLand ? 'min(68vw, 560px)' : 'min(92vw, 420px)';
+    prompter.style.height = isLand ? '135px' : '190px';
     prompter.style.transform = 'translateX(-50%)';
     saveState();
   };
@@ -902,7 +997,7 @@ Aperte REC para começar a gravar com rolagem automática!</div>
   document.getElementById('bannerStyle').onchange = (e) => { state.bannerStyle = e.target.value; saveState(); };
   document.getElementById('bannerPos').onchange = (e) => { state.bannerPos = e.target.value; saveState(); };
 
-  // Drag & Resize Teleprompter (Pointer Events for Touch + Mouse)
+  // Drag & Resize Teleprompter
   let dragMode = null, startX, startY, origLeft, origTop, origW, origH;
   function beginPointer(e, mode) {
     e.preventDefault();
@@ -938,6 +1033,9 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     if (e.target.tagName !== 'BUTTON') beginPointer(e, 'drag');
   });
   document.getElementById('prompterResize').addEventListener('pointerdown', e => beginPointer(e, 'resize'));
+
+  window.addEventListener('resize', clampPrompter);
+  window.addEventListener('orientationchange', () => setTimeout(clampPrompter, 200));
 
   // PWA Service Worker registration
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
