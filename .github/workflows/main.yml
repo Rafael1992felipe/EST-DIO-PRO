@@ -30,7 +30,7 @@ jobs:
       - name: Gerar projeto Android (Capacitor)
         run: npx cap add android
 
-      - name: Adicionar permissões de Câmara e Microfone no AndroidManifest
+      - name: Adicionar permissões no AndroidManifest
         run: |
           python3 -c '
           p = "android/app/src/main/AndroidManifest.xml"
@@ -52,10 +52,11 @@ jobs:
           cp index.html www/
           npx cap sync android
 
-      - name: Injetar MainActivity com gravação offline na Galeria
+      - name: Injetar plugin nativo VideoSaver no APK
         run: |
           mkdir -p android/app/src/main/java/com/estudiopro/app
-          cat << 'EOF' > android/app/src/main/java/com/estudiopro/app/MainActivity.java
+
+          cat << 'EOF' > android/app/src/main/java/com/estudiopro/app/VideoSaverPlugin.java
           package com.estudiopro.app;
 
           import android.content.ContentResolver;
@@ -63,163 +64,197 @@ jobs:
           import android.media.MediaScannerConnection;
           import android.net.Uri;
           import android.os.Build;
-          import android.os.Bundle;
           import android.os.Environment;
           import android.provider.MediaStore;
           import android.util.Base64;
-          import android.webkit.JavascriptInterface;
-          import android.webkit.WebView;
           import android.widget.Toast;
 
-          import com.getcapacitor.BridgeActivity;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
 
           import java.io.File;
           import java.io.FileOutputStream;
           import java.io.OutputStream;
 
-          public class MainActivity extends BridgeActivity {
+          @CapacitorPlugin(name = "VideoSaver")
+          public class VideoSaverPlugin extends Plugin {
+              private OutputStream currentStream;
+              private Uri currentUri;
+              private File currentLegacyFile;
+              private String currentSavedLocation = "Movies/EstudioPro";
 
-              @Override
-              public void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-                  if (getBridge() != null && getBridge().getWebView() != null) {
-                      WebView webView = getBridge().getWebView();
-                      webView.addJavascriptInterface(new VideoSaverBridge(), "AndroidVideoSaver");
-                      webView.reload();
+              @PluginMethod
+              public synchronized void startSave(PluginCall call) {
+                  try {
+                      closeQuietly();
+                      String fileName = call.getString("fileName", "estudio-pro-" + System.currentTimeMillis() + ".webm");
+                      String mimeType = call.getString("mimeType", "video/webm");
+                      if (fileName == null || fileName.trim().isEmpty()) {
+                          fileName = "estudio-pro-" + System.currentTimeMillis() + ".webm";
+                      }
+                      String cleanMime = (mimeType != null && mimeType.contains("mp4")) ? "video/mp4" : "video/webm";
+
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                          ContentResolver resolver = getContext().getContentResolver();
+                          ContentValues values = new ContentValues();
+                          values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                          values.put(MediaStore.MediaColumns.MIME_TYPE, cleanMime);
+                          values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/EstudioPro");
+                          values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+
+                          currentUri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
+                          currentSavedLocation = "Movies/EstudioPro";
+
+                          if (currentUri == null) {
+                              ContentValues dlValues = new ContentValues();
+                              dlValues.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                              dlValues.put(MediaStore.MediaColumns.MIME_TYPE, cleanMime);
+                              dlValues.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                              dlValues.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                              currentUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, dlValues);
+                              currentSavedLocation = "Download";
+                          }
+
+                          if (currentUri == null) {
+                              call.reject("Nao foi possivel criar o arquivo no Android.");
+                              return;
+                          }
+                          currentStream = resolver.openOutputStream(currentUri);
+                      } else {
+                          File dir = new File(
+                                  Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                                  "EstudioPro"
+                          );
+                          if (!dir.exists()) dir.mkdirs();
+                          currentLegacyFile = new File(dir, fileName);
+                          currentStream = new FileOutputStream(currentLegacyFile);
+                          currentSavedLocation = "Movies/EstudioPro";
+                      }
+
+                      if (currentStream == null) {
+                          call.reject("Fluxo de gravacao indisponivel.");
+                          return;
+                      }
+                      JSObject ret = new JSObject();
+                      ret.put("ok", true);
+                      call.resolve(ret);
+                  } catch (Exception e) {
+                      cancelInternal();
+                      call.reject("Erro ao iniciar: " + e.getMessage());
                   }
               }
 
-              private class VideoSaverBridge {
-                  private OutputStream currentStream;
-                  private Uri currentUri;
-                  private File currentLegacyFile;
-
-                  @JavascriptInterface
-                  public synchronized String startSave(String fileName, String mimeType) {
-                      try {
-                          closeQuietly();
-                          String safeName = (fileName == null || fileName.trim().isEmpty())
-                                  ? "estudio-pro-" + System.currentTimeMillis() + ".webm"
-                                  : fileName.trim();
-                          String cleanMime = (mimeType != null && mimeType.contains("mp4"))
-                                  ? "video/mp4"
-                                  : "video/webm";
-
-                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                              ContentResolver resolver = getContentResolver();
-                              ContentValues values = new ContentValues();
-                              values.put(MediaStore.MediaColumns.DISPLAY_NAME, safeName);
-                              values.put(MediaStore.MediaColumns.MIME_TYPE, cleanMime);
-                              values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/EstudioPro");
-                              values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-
-                              currentUri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
-
-                              if (currentUri == null) {
-                                  ContentValues dlValues = new ContentValues();
-                                  dlValues.put(MediaStore.MediaColumns.DISPLAY_NAME, safeName);
-                                  dlValues.put(MediaStore.MediaColumns.MIME_TYPE, cleanMime);
-                                  dlValues.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
-                                  dlValues.put(MediaStore.MediaColumns.IS_PENDING, 1);
-                                  currentUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, dlValues);
-                              }
-
-                              if (currentUri == null) {
-                                  return "ERRO: Nao foi possivel criar o ficheiro no Android.";
-                              }
-                              currentStream = resolver.openOutputStream(currentUri);
-                          } else {
-                              File dir = new File(
-                                      Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
-                                      "EstudioPro"
-                              );
-                              if (!dir.exists()) dir.mkdirs();
-                              currentLegacyFile = new File(dir, safeName);
-                              currentStream = new FileOutputStream(currentLegacyFile);
-                          }
-
-                          if (currentStream == null) {
-                              return "ERRO: Fluxo de gravacao indisponivel.";
-                          }
-                          return "OK";
-                      } catch (Exception e) {
-                          cancelSave();
-                          return "ERRO: " + e.getMessage();
+              @PluginMethod
+              public synchronized void writeChunk(PluginCall call) {
+                  try {
+                      if (currentStream == null) {
+                          call.reject("Arquivo nao aberto.");
+                          return;
                       }
-                  }
-
-                  @JavascriptInterface
-                  public synchronized String writeChunk(String base64Chunk) {
-                      try {
-                          if (currentStream == null) return "ERRO: Ficheiro nao aberto.";
+                      String base64Chunk = call.getString("data", "");
+                      if (base64Chunk != null && !base64Chunk.isEmpty()) {
                           byte[] data = Base64.decode(base64Chunk, Base64.DEFAULT);
                           currentStream.write(data);
-                          return "OK";
-                      } catch (Exception e) {
-                          cancelSave();
-                          return "ERRO: " + e.getMessage();
                       }
+                      JSObject ret = new JSObject();
+                      ret.put("ok", true);
+                      call.resolve(ret);
+                  } catch (Exception e) {
+                      cancelInternal();
+                      call.reject("Erro ao gravar bloco: " + e.getMessage());
                   }
+              }
 
-                  @JavascriptInterface
-                  public synchronized String finishSave() {
-                      try {
-                          if (currentStream != null) {
-                              currentStream.flush();
-                              currentStream.close();
-                              currentStream = null;
-                          }
-
-                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && currentUri != null) {
-                              ContentValues done = new ContentValues();
-                              done.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                              getContentResolver().update(currentUri, done, null, null);
-                              currentUri = null;
-                          } else if (currentLegacyFile != null) {
-                              MediaScannerConnection.scanFile(
-                                      MainActivity.this,
-                                      new String[]{currentLegacyFile.getAbsolutePath()},
-                                      null,
-                                      null
-                              );
-                              currentLegacyFile = null;
-                          }
-
-                          runOnUiThread(() -> Toast.makeText(
-                                  MainActivity.this,
-                                  "Video guardado na Galeria (Movies/EstudioPro)!",
-                                  Toast.LENGTH_LONG
-                          ).show());
-                          return "OK";
-                      } catch (Exception e) {
-                          cancelSave();
-                          return "ERRO: " + e.getMessage();
-                      }
-                  }
-
-                  @JavascriptInterface
-                  public synchronized void cancelSave() {
-                      closeQuietly();
-                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && currentUri != null) {
-                          try {
-                              getContentResolver().delete(currentUri, null, null);
-                          } catch (Exception ignored) {}
-                          currentUri = null;
-                      }
-                      if (currentLegacyFile != null && currentLegacyFile.exists()) {
-                          currentLegacyFile.delete();
-                          currentLegacyFile = null;
-                      }
-                  }
-
-                  private void closeQuietly() {
+              @PluginMethod
+              public synchronized void finishSave(PluginCall call) {
+                  try {
                       if (currentStream != null) {
-                          try {
-                              currentStream.close();
-                          } catch (Exception ignored) {}
+                          currentStream.flush();
+                          currentStream.close();
                           currentStream = null;
                       }
+
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && currentUri != null) {
+                          ContentValues done = new ContentValues();
+                          done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                          getContext().getContentResolver().update(currentUri, done, null, null);
+                          currentUri = null;
+                      } else if (currentLegacyFile != null) {
+                          MediaScannerConnection.scanFile(
+                                  getContext(),
+                                  new String[]{currentLegacyFile.getAbsolutePath()},
+                                  null,
+                                  null
+                          );
+                          currentLegacyFile = null;
+                      }
+
+                      final String loc = currentSavedLocation;
+                      if (getActivity() != null) {
+                          getActivity().runOnUiThread(() -> Toast.makeText(
+                                  getContext(),
+                                  "Video salvo em " + loc + "!",
+                                  Toast.LENGTH_LONG
+                          ).show());
+                      }
+
+                      JSObject ret = new JSObject();
+                      ret.put("ok", true);
+                      ret.put("location", loc);
+                      call.resolve(ret);
+                  } catch (Exception e) {
+                      cancelInternal();
+                      call.reject("Erro ao finalizar: " + e.getMessage());
                   }
+              }
+
+              @PluginMethod
+              public synchronized void cancelSave(PluginCall call) {
+                  cancelInternal();
+                  JSObject ret = new JSObject();
+                  ret.put("ok", true);
+                  call.resolve(ret);
+              }
+
+              private void cancelInternal() {
+                  closeQuietly();
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && currentUri != null) {
+                      try {
+                          getContext().getContentResolver().delete(currentUri, null, null);
+                      } catch (Exception ignored) {}
+                      currentUri = null;
+                  }
+                  if (currentLegacyFile != null && currentLegacyFile.exists()) {
+                      currentLegacyFile.delete();
+                      currentLegacyFile = null;
+                  }
+              }
+
+              private void closeQuietly() {
+                  if (currentStream != null) {
+                      try {
+                          currentStream.close();
+                      } catch (Exception ignored) {}
+                      currentStream = null;
+                  }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > android/app/src/main/java/com/estudiopro/app/MainActivity.java
+          package com.estudiopro.app;
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(VideoSaverPlugin.class);
+                  super.onCreate(savedInstanceState);
               }
           }
           EOF
