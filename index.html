@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Estúdio Pro" />
   <link rel="manifest" href="manifest.json" />
-  <title>Estúdio Pro v2.1 — Vertical & Horizontal</title>
+  <title>Estúdio Pro v2.3 — Offline & Câmera Ampla</title>
   <style>
     :root {
       --bg: #09090b;
@@ -51,11 +51,11 @@
       padding: 6px 10px; font-size: 12px; font-weight: 600; color: var(--text);
     }
     .icon-btn {
-      min-width: 36px; height: 36px; padding: 0 8px; border-radius: 999px;
+      min-width: 36px; height: 36px; padding: 0 9px; border-radius: 999px;
       background: rgba(10, 10, 14, 0.72); backdrop-filter: blur(10px);
       border: 1px solid var(--border); color: var(--text);
       display: inline-flex; align-items: center; justify-content: center;
-      font-size: 13px; font-weight: 700; cursor: pointer;
+      font-size: 12px; font-weight: 700; cursor: pointer;
     }
     .icon-btn.active { background: var(--accent2); border-color: var(--accent2); color: #09090b; }
     .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
@@ -161,7 +161,7 @@
     /* Compact Landscape UI for Phones */
     @media (orientation: landscape) and (max-height: 560px) {
       .topbar { top: 6px; }
-      .icon-btn { min-width: 32px; height: 32px; font-size: 12px; }
+      .icon-btn { min-width: 32px; height: 32px; font-size: 11px; }
       .layouts { bottom: 68px; padding: 3px; }
       .layout-btn { padding: 4px 9px; font-size: 10px; }
       .dock { bottom: 6px; justify-content: center; gap: 14px; }
@@ -236,7 +236,8 @@
       width: 100%; max-width: 440px; background: #111116; border: 1px solid var(--border);
       border-radius: 18px; padding: 16px; text-align: center;
     }
-    .modal-card video { width: 100%; max-height: 52vh; border-radius: 12px; background: #000; margin: 10px 0; }
+    .modal-card video { width: 100%; max-height: 48vh; border-radius: 12px; background: #000; margin: 10px 0; }
+    #saveStatus { font-size: 12px; color: #94a3b8; margin-top: 8px; min-height: 16px; }
   </style>
 </head>
 <body>
@@ -256,8 +257,8 @@
     </div>
     <div class="row" style="gap:6px">
       <button class="icon-btn" id="btnOrient" title="Alternar Vertical (9:16) / Horizontal (16:9)">9:16</button>
+      <button class="icon-btn active" id="btnCamMode" title="Alternar abertura da câmera (Ampla / Inteira / 1080p)">Ampla</button>
       <button class="icon-btn" id="btnCountdown" title="Contagem regressiva">3s</button>
-      <button class="icon-btn" id="btnCamZoom" title="Ajustar zoom da câmera">1x</button>
       <button class="icon-btn" id="btnFlip" title="Trocar câmera">🔄</button>
       <button class="icon-btn" id="btnClean" title="Limpar controles">👁️</button>
       <button class="icon-btn" id="btnFullscreen" title="Tela cheia">⛶</button>
@@ -267,7 +268,7 @@
   <!-- Draggable & Resizable Teleprompter -->
   <div id="prompter">
     <div class="prompter-bar" id="prompterDrag">
-      <span>✥ Teleprompter (Não grava)</span>
+      <span>✥ Teleprompter v2.3 (Não grava)</span>
       <div class="prompter-actions">
         <button class="mini-btn" id="btnSpdDown">−</button>
         <button class="mini-btn" id="btnSpdUp">+</button>
@@ -280,11 +281,10 @@
       <div id="prompterText">Cole seu roteiro na aba "Roteiro" aqui embaixo!
 
 • Toque em 9:16 ou 16:9 no topo para alternar Vertical / Horizontal.
-• Arraste esta caixa pela barra superior para qualquer lugar da tela.
-• Puxe o canto inferior direito para redimensionar.
+• Toque em Ampla / Inteira / 1080p para ajustar a abertura da lente.
 • Este texto NÃO aparece no vídeo gravado.
 
-Aperte REC para começar a gravar com rolagem automática!</div>
+Aperte REC para começar a gravar!</div>
     </div>
     <div class="resize-handle" id="prompterResize"></div>
   </div>
@@ -360,7 +360,7 @@ Aperte REC para começar a gravar com rolagem automática!</div>
   <!-- Drawer: Roteiro / Teleprompter -->
   <div class="drawer" id="drawerScript">
     <div class="drawer-head">
-      <span>📜 Roteiro & Teleprompter</span>
+      <span>📜 Roteiro & Teleprompter (v2.3)</span>
       <button class="btn" onclick="closeDrawers()">Fechar</button>
     </div>
     <div class="field">
@@ -425,9 +425,10 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       <h3 style="margin:0 0 6px">🎬 Vídeo Gravado!</h3>
       <video id="previewPlayback" controls playsinline></video>
       <div class="row" style="justify-content:center;margin-top:8px">
-        <a id="downloadLink" class="btn yellow" download="estudio-pro-video.webm" style="text-decoration:none">⬇ Baixar Vídeo</a>
-        <button class="btn" onclick="document.getElementById('exportModal').classList.remove('show')">Fechar</button>
+        <button type="button" id="btnDownload" class="btn yellow">⬇ Baixar Vídeo</button>
+        <button type="button" class="btn" onclick="document.getElementById('exportModal').classList.remove('show')">Fechar</button>
       </div>
+      <div id="saveStatus"></div>
     </div>
   </div>
 </div>
@@ -441,7 +442,6 @@ Aperte REC para começar a gravar com rolagem automática!</div>
 
   let camStream = null;
   let facingMode = 'user';
-  let camZoom = 1.0;
   let layout = 'full';
   let images = [];
   let activeSlot = 'A';
@@ -455,6 +455,7 @@ Aperte REC para começar a gravar com rolagem automática!</div>
   // Recording state
   let recorder = null, chunks = [], isRecording = false, isPaused = false;
   let recStart = 0, pausedAccum = 0, pauseStart = 0, countdownSecs = 3;
+  let lastBlob = null, lastUrl = null, lastFileName = 'estudio-pro-video.webm', lastMime = 'video/webm';
 
   // Prompter state
   let scrolling = false, lastFrameTime = performance.now();
@@ -463,7 +464,8 @@ Aperte REC para começar a gravar com rolagem automática!</div>
   const prompterText = document.getElementById('prompterText');
 
   const state = {
-    orientation: 'vertical', // 'vertical' (9:16) | 'horizontal' (16:9)
+    orientation: 'vertical', // 'vertical' | 'horizontal'
+    camMode: 'wide',         // 'wide' (sensor aberto) | 'fit' (sem corte) | 'hd' (1080p)
     speed: 35, fontSize: 20, opacity: 0.58, guide: true, mirror: false, autoScroll: true,
     zoom: 1, posY: 0, frame: true,
     bannerOn: false, bannerText: 'URGENTE: VEJA O QUE ESTÁ ACONTECENDO EM BRASÍLIA',
@@ -516,6 +518,13 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     prompter.style.top = t + 'px';
   }
 
+  function updateCamModeBtn() {
+    const btn = document.getElementById('btnCamMode');
+    const labels = { wide: 'Ampla', fit: 'Inteira', hd: '1080p' };
+    btn.textContent = labels[state.camMode] || 'Ampla';
+    btn.classList.toggle('active', state.camMode === 'wide');
+  }
+
   function applyOrientation(reinitCam = false) {
     const isHoriz = state.orientation === 'horizontal';
     canvas.width = isHoriz ? 1920 : 1080;
@@ -535,11 +544,12 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       }
     } catch (e) {}
 
-    if (reinitCam) initCamera();
-    setTimeout(clampPrompter, 120);
+    if (reinitCam) setTimeout(() => initCamera(), 250);
+    setTimeout(clampPrompter, 150);
   }
 
   function applyUI() {
+    updateCamModeBtn();
     document.getElementById('prompterSpeed').value = state.speed;
     document.getElementById('spdVal').textContent = state.speed;
     document.getElementById('prompterFont').value = state.fontSize;
@@ -561,25 +571,53 @@ Aperte REC para começar a gravar com rolagem automática!</div>
   applyUI();
   applyOrientation(false);
 
-  // Camera + Audio init
+  // Camera + Audio init (evita crop de zoom do WebView)
   async function initCamera() {
     if (camStream) camStream.getTracks().forEach(t => t.stop());
     const isHoriz = state.orientation === 'horizontal';
+    const screenIsLand = window.innerWidth > window.innerHeight;
+    const useLandDims = isHoriz || screenIsLand;
+
+    let videoConstraints;
+    if (state.camMode === 'hd') {
+      videoConstraints = {
+        facingMode,
+        width: { ideal: useLandDims ? 1920 : 1080 },
+        height: { ideal: useLandDims ? 1080 : 1920 },
+        frameRate: { ideal: 30 }
+      };
+    } else {
+      // Leitura 4:3 aberta do sensor (evita zoom de estabilizacao do Android WebView)
+      videoConstraints = {
+        facingMode,
+        width: { ideal: useLandDims ? 1280 : 960 },
+        height: { ideal: useLandDims ? 960 : 1280 },
+        frameRate: { ideal: 30 }
+      };
+    }
+
     try {
       camStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode,
-          width: { ideal: isHoriz ? 1920 : 1080 },
-          height: { ideal: isHoriz ? 1080 : 1920 },
-          frameRate: { ideal: 30 }
-        },
+        video: videoConstraints,
         audio: { echoCancellation: true, noiseSuppression: true }
       });
       camVideo.srcObject = camStream;
       await camVideo.play();
+
+      // Forca o menor zoom de hardware disponivel na lente frontal/traseira
+      try {
+        const track = camStream.getVideoTracks()[0];
+        if (track && typeof track.getCapabilities === 'function') {
+          const caps = track.getCapabilities();
+          if (caps && caps.zoom && typeof caps.zoom.min === 'number') {
+            await track.applyConstraints({ advanced: [{ zoom: caps.zoom.min }] });
+          }
+        }
+      } catch (e) {}
+
       setupAudio();
     } catch (err) {
-      alert('Permita acesso à câmera e ao microfone. Se abriu como arquivo local no Android, hospede via HTTPS ou abra em servidor local para liberar a câmera.');
+      alert('Permita acesso à câmera e ao microfone nas configurações do aplicativo.');
     }
   }
 
@@ -608,14 +646,21 @@ Aperte REC para começar a gravar com rolagem automática!</div>
   }
 
   // Drawing Helpers
-  function drawCover(src, dx, dy, dw, dh, mirror = false, zoom = 1, offsetY = 0) {
+  function drawMedia(src, dx, dy, dw, dh, mirror = false, zoom = 1, offsetY = 0, mode = 'cover') {
     const sw = src.videoWidth || src.naturalWidth || 0;
     const sh = src.videoHeight || src.naturalHeight || 0;
     if (!sw || !sh) return;
     const sRatio = sw / sh, dRatio = dw / dh;
     let rw, rh;
-    if (sRatio > dRatio) { rh = dh * zoom; rw = rh * sRatio; }
-    else { rw = dw * zoom; rh = rw / sRatio; }
+
+    if (mode === 'contain') {
+      if (sRatio > dRatio) { rw = dw * zoom; rh = rw / sRatio; }
+      else { rh = dh * zoom; rw = rh * sRatio; }
+    } else {
+      if (sRatio > dRatio) { rh = dh * zoom; rw = rh * sRatio; }
+      else { rw = dw * zoom; rh = rw / sRatio; }
+    }
+
     const ox = dx + (dw - rw) / 2;
     const oy = dy + (dh - rh) / 2 + offsetY;
     ctx.save();
@@ -652,12 +697,12 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       ctx.restore();
       ctx.save();
       ctx.beginPath(); ctx.roundRect(fx, fy, fw, fh, r); ctx.clip();
-      drawCover(src, fx, fy, fw, fh, false, state.zoom, state.posY);
+      drawMedia(src, fx, fy, fw, fh, false, state.zoom, state.posY, 'cover');
       ctx.restore();
       ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.roundRect(fx, fy, fw, fh, r); ctx.stroke();
     } else {
-      drawCover(src, x, y, w, h, false, state.zoom, state.posY);
+      drawMedia(src, x, y, w, h, false, state.zoom, state.posY, 'cover');
     }
   }
 
@@ -712,12 +757,10 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     const dt = (now - lastFrameTime) / 1000;
     lastFrameTime = now;
 
-    // Auto-scroll prompter
     if (scrolling && !isPaused) {
       viewport.scrollTop += state.speed * dt;
     }
 
-    // VU Meter
     if (analyser && vuData) {
       analyser.getByteFrequencyData(vuData);
       let sum = 0;
@@ -726,7 +769,6 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       document.getElementById('vuFill').style.width = pct + '%';
     }
 
-    // Timer
     if (isRecording && !isPaused) {
       const elapsed = Math.floor((Date.now() - recStart - pausedAccum) / 1000);
       const m = String(Math.floor(elapsed / 60)).padStart(2, '0');
@@ -734,9 +776,9 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       document.getElementById('timer').textContent = `${m}:${s}`;
     }
 
-    // Draw Canvas
     const W = canvas.width, H = canvas.height;
     const isHoriz = W > H;
+    const camFit = state.camMode === 'fit' ? 'contain' : 'cover';
 
     ctx.fillStyle = '#09090b';
     ctx.fillRect(0, 0, W, H);
@@ -744,27 +786,27 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     const mediaPrimary = hasReactVideo ? reactVideo : imgA;
 
     if (layout === 'full') {
-      drawCover(camVideo, 0, 0, W, H, mirrorCam, camZoom);
+      drawMedia(camVideo, 0, 0, W, H, mirrorCam, 1, 0, camFit);
     } else if (layout === 'split') {
       if (isHoriz) {
         drawPrintCard(mediaPrimary, 0, 0, W / 2, H);
-        drawCover(camVideo, W / 2, 0, W / 2, H, mirrorCam, camZoom);
+        drawMedia(camVideo, W / 2, 0, W / 2, H, mirrorCam, 1, 0, camFit);
         ctx.fillStyle = '#facc15'; ctx.fillRect(W / 2 - 3, 0, 6, H);
       } else {
         drawPrintCard(mediaPrimary, 0, 0, W, H / 2);
-        drawCover(camVideo, 0, H / 2, W, H / 2, mirrorCam, camZoom);
+        drawMedia(camVideo, 0, H / 2, W, H / 2, mirrorCam, 1, 0, camFit);
         ctx.fillStyle = '#facc15'; ctx.fillRect(0, H / 2 - 3, W, 6);
       }
     } else if (layout === 'double') {
       if (isHoriz) {
         drawPrintCard(imgA, 0, 0, W / 2, H / 2);
         drawPrintCard(imgB || imgA, 0, H / 2, W / 2, H / 2);
-        drawCover(camVideo, W / 2, 0, W / 2, H, mirrorCam, camZoom);
+        drawMedia(camVideo, W / 2, 0, W / 2, H, mirrorCam, 1, 0, camFit);
         ctx.fillStyle = '#facc15'; ctx.fillRect(W / 2 - 3, 0, 6, H);
       } else {
         drawPrintCard(imgA, 0, 0, W / 2, 920);
         drawPrintCard(imgB || imgA, W / 2, 0, W / 2, 920);
-        drawCover(camVideo, 0, 920, W, H - 920, mirrorCam, camZoom);
+        drawMedia(camVideo, 0, 920, W, H - 920, mirrorCam, 1, 0, camFit);
         ctx.fillStyle = '#facc15'; ctx.fillRect(0, 917, W, 6);
       }
     } else if (layout === 'pip') {
@@ -776,7 +818,7 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       ctx.save();
       ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 25;
       ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 26); ctx.clip();
-      drawCover(camVideo, px, py, pw, ph, mirrorCam, camZoom);
+      drawMedia(camVideo, px, py, pw, ph, mirrorCam, 1, 0, 'cover');
       ctx.restore();
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 6;
       ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 26); ctx.stroke();
@@ -805,23 +847,39 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       tracks.push(...audioDest.stream.getAudioTracks());
     }
     const mixedStream = new MediaStream(tracks);
-    const mime = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4'
-      : MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus'
-      : 'video/webm';
+    const mimeCandidates = [
+      'video/mp4;codecs=avc1,mp4a.40.2',
+      'video/mp4',
+      'video/webm;codecs=vp8,opus',
+      'video/webm;codecs=vp9,opus',
+      'video/webm'
+    ];
+    const mime = mimeCandidates.find(m => MediaRecorder.isTypeSupported(m)) || 'video/webm';
 
     const bps = state.orientation === 'horizontal' ? 8000000 : 6000000;
     chunks = [];
     recorder = new MediaRecorder(mixedStream, { mimeType: mime, videoBitsPerSecond: bps });
     recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     recorder.onstop = () => {
+      if (lastUrl) URL.revokeObjectURL(lastUrl);
       const blob = new Blob(chunks, { type: mime });
-      const url = URL.createObjectURL(blob);
+      lastBlob = blob;
+      lastMime = mime;
+      lastUrl = URL.createObjectURL(blob);
       const ext = mime.includes('mp4') ? 'mp4' : 'webm';
       const tag = state.orientation === 'horizontal' ? '16x9' : '9x16';
-      const dl = document.getElementById('downloadLink');
-      dl.href = url;
-      dl.download = `estudio-pro-${tag}-${Date.now()}.${ext}`;
-      document.getElementById('previewPlayback').src = url;
+      lastFileName = `estudio-pro-${tag}-${Date.now()}.${ext}`;
+
+      const btn = document.getElementById('btnDownload');
+      btn.disabled = false;
+      btn.textContent = '⬇ Baixar Vídeo';
+      const hasNative = !!(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VideoSaver);
+      const sizeMB = (blob.size / (1024 * 1024)).toFixed(1);
+      document.getElementById('saveStatus').textContent = hasNative
+        ? `APK Nativo v2.3 ativo • ${sizeMB} MB (${ext.toUpperCase()})`
+        : `Modo Navegador v2.3 • ${sizeMB} MB (${ext.toUpperCase()})`;
+
+      document.getElementById('previewPlayback').src = lastUrl;
       document.getElementById('exportModal').classList.add('show');
     };
     recorder.start(250);
@@ -840,6 +898,78 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     document.getElementById('btnPause').classList.remove('show');
     document.getElementById('recDot').className = 'rec-dot';
   }
+
+  // Download Button (Capacitor Native Plugin + Browser Fallback)
+  document.getElementById('btnDownload').addEventListener('click', async () => {
+    if (!lastBlob || lastBlob.size === 0) {
+      alert('Nenhum vídeo gravado para salvar.');
+      return;
+    }
+
+    const btn = document.getElementById('btnDownload');
+    const statusEl = document.getElementById('saveStatus');
+    const nativeSaver = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VideoSaver;
+
+    if (nativeSaver) {
+      btn.disabled = true;
+      btn.textContent = 'Salvando 0%...';
+      statusEl.textContent = 'Gravando na Galeria...';
+
+      try {
+        await nativeSaver.startSave({ fileName: lastFileName, mimeType: lastMime });
+
+        const CHUNK_SIZE = 512 * 1024;
+        let offset = 0;
+
+        while (offset < lastBlob.size) {
+          const slice = lastBlob.slice(offset, offset + CHUNK_SIZE);
+          const base64Chunk = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              const res = reader.result || '';
+              const idx = res.indexOf(',');
+              resolve(idx >= 0 ? res.slice(idx + 1) : res);
+            };
+            reader.onerror = () => reject(new Error('Falha ao ler bloco do vídeo.'));
+            reader.readAsDataURL(slice);
+          });
+
+          await nativeSaver.writeChunk({ data: base64Chunk });
+          offset += CHUNK_SIZE;
+          const pct = Math.min(100, Math.round((offset / lastBlob.size) * 100));
+          btn.textContent = `Salvando ${pct}%...`;
+          await new Promise(r => setTimeout(r, 0));
+        }
+
+        const res = await nativeSaver.finishSave();
+        btn.textContent = '✅ Salvo na Galeria!';
+        statusEl.textContent = `Salvo em ${res?.location || 'Movies/EstudioPro'} (${lastFileName})`;
+      } catch (err) {
+        try { await nativeSaver.cancelSave(); } catch (_) {}
+        btn.textContent = '⬇ Tentar Novamente';
+        statusEl.textContent = 'Erro: ' + (err?.message || err);
+        alert('Erro ao salvar vídeo no APK: ' + (err?.message || err));
+      } finally {
+        btn.disabled = false;
+      }
+      return;
+    }
+
+    // Se estiver dentro de um APK antigo sem o plugin registrado
+    if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) {
+      alert('Plugin VideoSaver não encontrado neste APK. Confira se o main.yml foi atualizado e reinstale o novo app-debug.apk.');
+      return;
+    }
+
+    // Fallback para Google Chrome / Navegador
+    const a = document.createElement('a');
+    a.href = lastUrl;
+    a.download = lastFileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    statusEl.textContent = 'Download enviado ao navegador (' + lastFileName + ')';
+  });
 
   document.getElementById('btnRec').onclick = () => isRecording ? stopRecording() : startRecording();
   document.getElementById('btnPause').onclick = () => {
@@ -865,13 +995,16 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     applyOrientation(true);
     saveState();
   };
+  document.getElementById('btnCamMode').onclick = () => {
+    if (isRecording) return;
+    state.camMode = state.camMode === 'wide' ? 'fit' : state.camMode === 'fit' ? 'hd' : 'wide';
+    updateCamModeBtn();
+    saveState();
+    initCamera();
+  };
   document.getElementById('btnCountdown').onclick = (e) => {
     countdownSecs = countdownSecs === 3 ? 5 : countdownSecs === 5 ? 0 : 3;
     e.target.textContent = countdownSecs + 's';
-  };
-  document.getElementById('btnCamZoom').onclick = (e) => {
-    camZoom = camZoom === 1.0 ? 0.85 : camZoom === 0.85 ? 0.75 : 1.0;
-    e.target.textContent = camZoom === 1.0 ? '1x' : camZoom + 'x';
   };
   document.getElementById('btnFlip').onclick = () => {
     facingMode = facingMode === 'user' ? 'environment' : 'user';
@@ -1034,10 +1167,17 @@ Aperte REC para começar a gravar com rolagem automática!</div>
   });
   document.getElementById('prompterResize').addEventListener('pointerdown', e => beginPointer(e, 'resize'));
 
+  // Reajusta camera automaticamente ao virar o celular (evita zoom preso em 16:9)
+  let orientTimer = null;
   window.addEventListener('resize', clampPrompter);
-  window.addEventListener('orientationchange', () => setTimeout(clampPrompter, 200));
+  window.addEventListener('orientationchange', () => {
+    setTimeout(clampPrompter, 200);
+    if (!isRecording) {
+      clearTimeout(orientTimer);
+      orientTimer = setTimeout(() => initCamera(), 450);
+    }
+  });
 
-  // PWA Service Worker registration
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
