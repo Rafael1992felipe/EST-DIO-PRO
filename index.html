@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Estúdio Pro" />
   <link rel="manifest" href="manifest.json" />
-  <title>Estúdio Pro v3.0 — Estúdio Virtual, Voz, Corte & Prints</title>
+  <title>Estúdio Pro v3.1 — Estúdio Virtual, Áudio Lapela, Anti-Engasgo & Partilha</title>
   <style>
     :root {
       --bg: #09090b;
@@ -581,7 +581,7 @@ Aperte REC para gravar com rolagem suave!</div>
   <!-- Drawer: Estúdio Virtual (Chroma Key HSV GPU v2.8) -->
   <div class="drawer" id="drawerChroma">
     <div class="drawer-head">
-      <span>🟢 Estúdio Virtual (v3.0 Definitivo)</span>
+      <span>🟢 Estúdio Virtual (v3.1 Anti-Engasgo)</span>
       <button class="btn" onclick="closeDrawers()">Fechar</button>
     </div>
 
@@ -617,6 +617,15 @@ Aperte REC para gravar com rolagem suave!</div>
         <div style="font-size:11px;color:#94a3b8">Corte de ruído grave (80 Hz) + compressor vocal na gravação</div>
       </div>
       <input type="checkbox" id="chkVoiceEnhance" checked style="width:22px;height:22px;accent-color:#22c55e;cursor:pointer" />
+    </div>
+
+    <div class="field">
+      <label>Modo do Microfone (A'GOLD / Lapela)</label>
+      <select id="micModeSelect">
+        <option value="lapela">Lapela / Receptor DSP (Recomendado — sem eco duplicado)</option>
+        <option value="raw">Áudio Direto Sem Filtro Android (AGC/NS desligados)</option>
+        <option value="room">Sala / Voz Limpa (Echo + NS do Android ligados)</option>
+      </select>
     </div>
 
     <div class="field">
@@ -664,8 +673,8 @@ Aperte REC para gravar com rolagem suave!</div>
     <div class="field">
       <label>Desempenho / Resolução de Gravação</label>
       <select id="qualitySelect">
-        <option value="720">HD 720p (Mais fluido — recomendado no celular)</option>
-        <option value="1080">Full HD 1080p (Mais pesado)</option>
+        <option value="720">HD 720p · 24 FPS (Anti-engasgo para vídeos longos)</option>
+        <option value="1080">Full HD 1080p · 24 FPS (Mais pesado)</option>
       </select>
     </div>
     <div class="field">
@@ -791,8 +800,9 @@ Aperte REC para gravar com rolagem suave!</div>
       <h3 id="exportModalTitle" style="margin:0 0 6px">🎬 Vídeo Gravado!</h3>
       <video id="previewPlayback" controls playsinline></video>
       <div class="row" style="justify-content:center;margin-top:8px">
-        <button class="btn green" id="btnEditRecorded">✂️ Colocar Prints</button>
-        <a id="downloadLink" class="btn yellow" download="estudio-pro-video.mp4" style="text-decoration:none">⬇ Baixar Vídeo</a>
+        <button class="btn green" id="btnShareRecorded">📤 Guardar / Partilhar</button>
+        <button class="btn" id="btnEditRecorded">✂️ Colocar Prints</button>
+        <a id="downloadLink" class="btn yellow" download="estudio-pro-video.mp4" style="text-decoration:none">⬇ Baixar</a>
         <button class="btn" id="btnCloseExport">Fechar</button>
       </div>
     </div>
@@ -948,14 +958,14 @@ Aperte REC para gravar com rolagem suave!</div>
   let scrollPos = 0;
   let lastFrameTime = performance.now();
   let lastCanvasDraw = 0;
-  const FRAME_INTERVAL = 1000 / 30;
+  const FRAME_INTERVAL = 1000 / 24;
 
   const prompter = document.getElementById('prompter');
   const viewport = document.getElementById('prompterViewport');
   const prompterText = document.getElementById('prompterText');
 
   const state = {
-    v: 30,
+    v: 31,
     aspect: '9:16',
     quality: '720',
     speed: 10,
@@ -973,6 +983,7 @@ Aperte REC para gravar com rolagem suave!</div>
     bannerPos: 'mid',
     // Studio & Audio v3.0
     voiceEnhance: true,
+    micMode: 'lapela',
     studioSlot: 'legado_916',
     chromaOn: false,
     chromaColor: '#6e8711',
@@ -1465,7 +1476,7 @@ Aperte REC para gravar com rolagem suave!</div>
       prompter.style.height = saved.pBox.height;
       prompter.style.transform = 'none';
     }
-    if (saved.v === 30 || saved.v === 29 || saved.v === 28) {
+    if (saved.v === 31 || saved.v === 30 || saved.v === 29 || saved.v === 28) {
       Object.assign(state, saved);
       if (typeof state.voiceEnhance !== 'boolean') state.voiceEnhance = true;
       if (!state.studioSlot) state.studioSlot = state.aspect === '16:9' ? 'legado_169' : 'legado_916';
@@ -1549,7 +1560,7 @@ Aperte REC para gravar com rolagem suave!</div>
       const rect = prompter.getBoundingClientRect();
       localStorage.setItem('estudioPro_v2', JSON.stringify({
         ...state,
-        v: 30,
+        v: 31,
         script: document.getElementById('scriptInput').value,
         pBox: { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' }
       }));
@@ -1594,6 +1605,7 @@ Aperte REC para gravar com rolagem suave!</div>
     document.getElementById('bannerStyle').value = state.bannerStyle;
     document.getElementById('bannerPos').value = state.bannerPos;
     document.getElementById('qualitySelect').value = state.quality;
+    document.getElementById('micModeSelect').value = state.micMode || 'lapela';
 
     document.getElementById('chkChromaOn').checked = state.chromaOn;
     document.getElementById('chromaSwitchCard').classList.toggle('on', state.chromaOn);
@@ -1666,8 +1678,14 @@ Aperte REC para gravar com rolagem suave!</div>
 
     const wantW = state.quality === '1080' ? 1920 : 1280;
     const wantH = state.quality === '1080' ? 1080 : 720;
+    const mode = state.micMode || 'lapela';
+    const audioConstraint = mode === 'room'
+      ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      : mode === 'raw'
+      ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      : { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
     const attempts = [
-      { video: { facingMode, width: { ideal: wantW }, height: { ideal: wantH }, frameRate: { ideal: 30, max: 30 } }, audio: { echoCancellation: true, noiseSuppression: true } },
+      { video: { facingMode, width: { ideal: wantW }, height: { ideal: wantH }, frameRate: { ideal: 24, max: 24 } }, audio: audioConstraint },
       { video: { facingMode }, audio: true },
       { video: { facingMode }, audio: false }
     ];
@@ -1800,7 +1818,9 @@ Aperte REC para gravar com rolagem suave!</div>
       micDryGain = audioCtx.createGain();
       micWetGain = audioCtx.createGain();
       const hp = audioCtx.createBiquadFilter();
-      hp.type = 'highpass'; hp.frequency.value = 80; hp.Q.value = 0.707;
+      hp.type = 'highpass'; hp.frequency.value = 110; hp.Q.value = 0.707;
+      const debox = audioCtx.createBiquadFilter();
+      debox.type = 'peaking'; debox.frequency.value = 280; debox.Q.value = 1.4; debox.gain.value = -3.5;
       const pres = audioCtx.createBiquadFilter();
       pres.type = 'peaking'; pres.frequency.value = 3200; pres.Q.value = 1.0; pres.gain.value = 2.2;
       const comp = audioCtx.createDynamicsCompressor();
@@ -1809,7 +1829,7 @@ Aperte REC para gravar com rolagem suave!</div>
       const makeup = audioCtx.createGain();
       makeup.gain.value = 1.22;
 
-      hp.connect(pres); pres.connect(comp); comp.connect(makeup); makeup.connect(micWetGain);
+      hp.connect(debox); debox.connect(pres); pres.connect(comp); comp.connect(makeup); makeup.connect(micWetGain);
       micDryGain.connect(analyser); micDryGain.connect(audioDest);
       micWetGain.connect(analyser); micWetGain.connect(audioDest);
       audioCtx._micHp = hp;
@@ -1963,6 +1983,8 @@ Aperte REC para gravar com rolagem suave!</div>
 
   let editorOpen = false;
   let lastRecordedBlobUrl = null;
+  let lastRecordedBlob = null;
+  let lastRecordedName = 'estudio-pro-video.webm';
   let lastRecordedDuration = 0;
 
   function renderLoop(now) {
@@ -2223,7 +2245,7 @@ Aperte REC para gravar com rolagem suave!</div>
       cd.classList.remove('show');
     }
 
-    const canvasStream = canvas.captureStream(30);
+    const canvasStream = canvas.captureStream(24);
     const tracks = [...canvasStream.getVideoTracks()];
     if (audioDest && audioDest.stream.getAudioTracks().length) {
       tracks.push(...audioDest.stream.getAudioTracks());
@@ -2235,19 +2257,22 @@ Aperte REC para gravar com rolagem suave!</div>
       : 'video/webm';
 
     chunks = [];
-    const bitrate = state.quality === '1080' ? 8000000 : 5000000;
+    const bitrate = state.quality === '1080' ? 5500000 : 3200000;
     recorder = new MediaRecorder(mixedStream, { mimeType: mime, videoBitsPerSecond: bitrate });
     recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     recorder.onstop = () => {
       const blob = new Blob(chunks, { type: mime });
+      chunks = [];
+      lastRecordedBlob = blob;
       if (lastRecordedBlobUrl) { try { URL.revokeObjectURL(lastRecordedBlobUrl); } catch (e) {} }
       const url = URL.createObjectURL(blob);
       lastRecordedBlobUrl = url;
       lastRecordedDuration = Math.max(1, (Date.now() - recStart - pausedAccum) / 1000);
       const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+      lastRecordedName = `estudio-pro-${Date.now()}.${ext}`;
       const dl = document.getElementById('downloadLink');
       dl.href = url;
-      dl.download = `estudio-pro-${Date.now()}.${ext}`;
+      dl.download = lastRecordedName;
       document.getElementById('exportModalTitle').textContent = '🎬 Vídeo Gravado!';
       document.getElementById('btnEditRecorded').textContent = '✂️ Colocar Prints';
       document.getElementById('btnEditRecorded').style.display = 'inline-block';
@@ -3098,7 +3123,7 @@ Aperte REC para gravar com rolagem suave!</div>
 
     drawEditorFrame();
 
-    const vidStream = edCanvas.captureStream(30);
+    const vidStream = edCanvas.captureStream(24);
     const tracks = [...vidStream.getVideoTracks()];
     if (edAudioDest && edAudioDest.stream.getAudioTracks().length) {
       tracks.push(...edAudioDest.stream.getAudioTracks());
@@ -3110,7 +3135,7 @@ Aperte REC para gravar com rolagem suave!</div>
       : 'video/webm';
 
     const edChunks = [];
-    const bitrate = state.quality === '1080' ? 8000000 : 5500000;
+    const bitrate = state.quality === '1080' ? 5500000 : 3500000;
     edRecorder = new MediaRecorder(mixed, { mimeType: mime, videoBitsPerSecond: bitrate });
     edRecorder.ondataavailable = (e) => { if (e.data && e.data.size) edChunks.push(e.data); };
     edRecorder.onstop = () => {
@@ -3338,6 +3363,35 @@ Aperte REC para gravar com rolagem suave!</div>
     edOverlays = [];
     renderEditorList();
     drawEditorFrame();
+  };
+
+  document.getElementById('micModeSelect').onchange = (e) => {
+    state.micMode = e.target.value;
+    saveState();
+    initCamera(false);
+    showToast('🎙️ Modo de microfone atualizado');
+  };
+
+  document.getElementById('btnShareRecorded').onclick = async () => {
+    const blob = lastRecordedBlob;
+    if (!blob) {
+      showToast('Nenhum vídeo em memória para guardar.');
+      return;
+    }
+    try {
+      const file = new File([blob], lastRecordedName, { type: blob.type || 'video/mp4' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Estúdio Pro' });
+        showToast('✅ Vídeo enviado para guardar/partilhar');
+        return;
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+    // Fallback: trigger download anchor click directly
+    const dl = document.getElementById('downloadLink');
+    dl.click();
+    showToast('⬇ Download iniciado');
   };
 
   initCamera(false);
