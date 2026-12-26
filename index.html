@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Estúdio Pro" />
   <link rel="manifest" href="manifest.json" />
-  <title>Estúdio Pro v2.8 — Teleprompter, React & Estúdio Virtual</title>
+  <title>Estúdio Pro v2.9 — Estúdio Virtual, Teleprompter & Editor de Prints</title>
   <style>
     :root {
       --bg: #09090b;
@@ -297,6 +297,149 @@
       border-radius: 18px; padding: 16px; text-align: center;
     }
     .modal-card video { width: 100%; max-height: 52vh; border-radius: 12px; background: #000; margin: 10px 0; }
+
+    /* =========================================================
+       Post-Recording Print Overlay Editor (v2.9)
+       ========================================================= */
+    #editorOverlay {
+      position: fixed; inset: 0; z-index: 55;
+      background: #09090b; color: var(--text);
+      display: none; flex-direction: column; overflow: hidden;
+    }
+    #editorOverlay.show { display: flex; }
+    .ed-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: calc(env(safe-area-inset-top, 6px) + 6px) 10px 8px;
+      background: #111116; border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .ed-title { font-size: 13px; font-weight: 800; white-space: nowrap; }
+    .ed-main {
+      flex: 1; display: flex; flex-direction: column; overflow: hidden; min-height: 0;
+    }
+    .ed-stage-panel {
+      display: flex; flex-direction: column; background: #050507;
+      border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .ed-canvas-wrap {
+      position: relative; width: 100%; height: 32vh; min-height: 160px; max-height: 360px;
+      display: flex; align-items: center; justify-content: center;
+      background: #000; overflow: hidden;
+    }
+    #edCanvas {
+      max-width: 100%; max-height: 100%; width: auto; height: auto;
+      display: block; background: #000;
+    }
+    #edEmptyMsg {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 10px;
+      background: rgba(9,9,11,0.92); text-align: center; padding: 16px;
+      font-size: 13px; color: #cbd5e1;
+    }
+    #edEmptyMsg.hide { display: none; }
+
+    /* Timeline & Markers */
+    .ed-transport {
+      padding: 8px 10px; background: #111116; display: flex; flex-direction: column; gap: 6px;
+    }
+    .ed-timeline-wrap { position: relative; padding: 4px 0; }
+    .ed-markers {
+      position: relative; height: 10px; background: rgba(255,255,255,0.08);
+      border-radius: 99px; overflow: hidden; margin-bottom: 4px;
+    }
+    .ed-marker-bar {
+      position: absolute; top: 0; bottom: 0; border-radius: 99px;
+      background: linear-gradient(90deg, #facc15, #f59e0b); opacity: 0.9;
+      min-width: 4px; pointer-events: none;
+    }
+    #edScrub { width: 100%; margin: 0; accent-color: var(--accent2); }
+    .ed-controls-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+    }
+    .ed-time-text {
+      font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; color: #e2e8f0;
+    }
+
+    /* Overlay Cards List */
+    .ed-list-panel {
+      flex: 1; overflow-y: auto; padding: 10px 10px calc(env(safe-area-inset-bottom, 10px) + 16px);
+      display: flex; flex-direction: column; gap: 8px; min-height: 0;
+    }
+    .ed-list-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 12px; color: #94a3b8; font-weight: 700;
+    }
+    .ed-card {
+      background: #14141b; border: 1px solid var(--border); border-radius: 12px;
+      padding: 9px 10px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .ed-card.active-now {
+      border-color: var(--accent2); box-shadow: 0 0 0 1px rgba(250,204,21,0.35);
+    }
+    .ed-card-top {
+      display: flex; align-items: center; gap: 8px;
+    }
+    .ed-card-thumb {
+      width: 48px; height: 48px; border-radius: 8px; object-fit: cover;
+      background: #000; border: 1px solid var(--border); flex-shrink: 0;
+    }
+    .ed-card-info { flex: 1; min-width: 0; }
+    .ed-card-name {
+      font-size: 12px; font-weight: 800; color: #fff;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .ed-card-range {
+      font-size: 11px; color: var(--accent2); font-weight: 700; margin-top: 2px;
+    }
+    .ed-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+    }
+    .ed-box {
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 8px; padding: 6px 8px;
+    }
+    .ed-box-lbl {
+      font-size: 10px; color: #94a3b8; font-weight: 700; margin-bottom: 4px;
+      display: flex; justify-content: space-between;
+    }
+    .ed-stepper {
+      display: flex; align-items: center; justify-content: space-between; gap: 4px;
+    }
+    .ed-step-btn {
+      border: 1px solid var(--border); background: rgba(255,255,255,0.1); color: #fff;
+      border-radius: 6px; padding: 4px 7px; font-size: 11px; font-weight: 800; cursor: pointer;
+    }
+    .ed-step-val {
+      font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff;
+    }
+    .ed-card select {
+      padding: 6px 8px; font-size: 12px; border-radius: 8px;
+    }
+
+    /* Render Progress Modal inside Editor */
+    #edRenderOverlay {
+      position: fixed; inset: 0; z-index: 65; background: rgba(0,0,0,0.9);
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    #edRenderOverlay.show { display: flex; }
+    .ed-prog-track {
+      width: 100%; height: 10px; background: rgba(255,255,255,0.14);
+      border-radius: 99px; overflow: hidden; margin: 12px 0 8px;
+    }
+    .ed-prog-fill {
+      height: 100%; width: 0%; background: linear-gradient(90deg, #22c55e, #facc15);
+      transition: width 120ms linear;
+    }
+
+    /* Side-by-side layout on Landscape phones (e.g. S25 Ultra in 16:9) */
+    @media (orientation: landscape) and (max-height: 560px) {
+      .ed-main { flex-direction: row; }
+      .ed-stage-panel {
+        width: 52%; border-bottom: none; border-right: 1px solid var(--border);
+      }
+      .ed-canvas-wrap { flex: 1; height: auto; max-height: none; min-height: 0; }
+      .ed-list-panel { width: 48%; }
+    }
   </style>
 </head>
 <body>
@@ -306,6 +449,7 @@
   <!-- Active Offscreen Media Sources (NOT display:none to prevent Android WebView freeze) -->
   <video id="camVideo" class="hidden-media" playsinline autoplay muted></video>
   <video id="reactVideo" class="hidden-media" playsinline loop crossorigin="anonymous"></video>
+  <video id="edVideo" class="hidden-media" playsinline preload="auto"></video>
 
   <!-- Non-blocking Camera Status Banner -->
   <div id="camBanner">
@@ -330,6 +474,7 @@
       <div class="vu-wrap" title="Áudio"><div id="vuFill" class="vu-fill"></div></div>
     </div>
     <div class="row" style="gap:5px">
+      <button class="icon-btn" id="btnOpenEditorTop" title="Editor Pós-Gravação (Colocar Prints)">✂️</button>
       <button class="icon-btn" id="btnAspect" title="Alternar Vertical 9:16 / Horizontal 16:9">9:16</button>
       <button class="icon-btn" id="btnCountdown" title="Contagem regressiva">3s</button>
       <button class="icon-btn" id="btnCamZoom" title="Ajustar zoom da câmera">1x</button>
@@ -388,7 +533,7 @@ Aperte REC para gravar com rolagem suave!</div>
   <!-- Drawer: Estúdio Virtual (Chroma Key HSV GPU v2.8) -->
   <div class="drawer" id="drawerChroma">
     <div class="drawer-head">
-      <span>🟢 Estúdio Virtual (v2.8 Anti-Freeze)</span>
+      <span>🟢 Estúdio Virtual (v2.9 Anti-Freeze)</span>
       <button class="btn" onclick="closeDrawers()">Fechar</button>
     </div>
 
@@ -581,11 +726,91 @@ Aperte REC para gravar com rolagem suave!</div>
   <!-- Export Modal -->
   <div id="exportModal">
     <div class="modal-card">
-      <h3 style="margin:0 0 6px">🎬 Vídeo Gravado!</h3>
+      <h3 id="exportModalTitle" style="margin:0 0 6px">🎬 Vídeo Gravado!</h3>
       <video id="previewPlayback" controls playsinline></video>
       <div class="row" style="justify-content:center;margin-top:8px">
+        <button class="btn green" id="btnEditRecorded">✂️ Colocar Prints</button>
         <a id="downloadLink" class="btn yellow" download="estudio-pro-video.mp4" style="text-decoration:none">⬇ Baixar Vídeo</a>
-        <button class="btn" onclick="document.getElementById('exportModal').classList.remove('show')">Fechar</button>
+        <button class="btn" id="btnCloseExport">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Post-Recording Print Overlay Editor (v2.9) -->
+  <div id="editorOverlay">
+    <div class="ed-header">
+      <span class="ed-title">✂️ Pós-Produção (Prints no Vídeo)</span>
+      <div class="row" style="gap:6px">
+        <label class="btn" style="margin:0;cursor:pointer;padding:7px 10px">
+          📂 Vídeo
+          <input type="file" id="edVideoInput" accept="video/*" style="display:none" />
+        </label>
+        <button class="btn yellow" id="btnEdExport" style="padding:7px 10px">💾 Exportar</button>
+        <button class="btn" id="btnEdClose" style="padding:7px 10px">✕</button>
+      </div>
+    </div>
+
+    <div class="ed-main">
+      <div class="ed-stage-panel">
+        <div class="ed-canvas-wrap">
+          <canvas id="edCanvas" width="1280" height="720"></canvas>
+          <div id="edEmptyMsg">
+            <div style="font-size:28px">🎬</div>
+            <div><b>Nenhum vídeo carregado</b></div>
+            <div style="font-size:12px;color:#94a3b8;max-width:260px">Grave um vídeo agora ou abra um vídeo já gravado na galeria para encaixar seus prints e capa.</div>
+            <label class="btn yellow" style="margin:0;cursor:pointer">
+              📂 Abrir Vídeo da Galeria
+              <input type="file" id="edVideoInputEmpty" accept="video/*" style="display:none" />
+            </label>
+          </div>
+        </div>
+
+        <div class="ed-transport">
+          <div class="ed-timeline-wrap">
+            <div class="ed-markers" id="edMarkers"></div>
+            <input type="range" id="edScrub" min="0" max="10" step="0.05" value="0" />
+          </div>
+          <div class="ed-controls-row">
+            <div class="row" style="gap:5px">
+              <button class="btn" id="btnEdStart" style="padding:6px 8px" title="Ir ao início">⏮</button>
+              <button class="btn" id="btnEdBack5" style="padding:6px 8px">-5s</button>
+              <button class="btn primary" id="btnEdPlay" style="padding:6px 12px">▶</button>
+              <button class="btn" id="btnEdFwd5" style="padding:6px 8px">+5s</button>
+            </div>
+            <span class="ed-time-text" id="edTimeLabel">00:00 / 00:00</span>
+            <label class="btn green" style="margin:0;cursor:pointer;padding:7px 10px">
+              + Print Aqui
+              <input type="file" id="edAddPrintInput" accept="image/*" multiple style="display:none" />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="ed-list-panel">
+        <div class="ed-list-head">
+          <span id="edCountLabel">Prints na linha do tempo (0)</span>
+          <div class="row" style="gap:6px">
+            <label style="font-size:11px;display:inline-flex;align-items:center;gap:4px;color:#cbd5e1">
+              <input type="checkbox" id="edMuteExport" checked /> Mudo ao exportar
+            </label>
+            <button class="btn" id="btnEdClearAll" style="padding:4px 8px;font-size:11px">Limpar</button>
+          </div>
+        </div>
+        <div id="edList" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Editor Export Progress Overlay -->
+  <div id="edRenderOverlay">
+    <div class="modal-card">
+      <h3 style="margin:0 0 6px">⚙️ Renderizando Vídeo Final</h3>
+      <div style="font-size:12px;color:#94a3b8" id="edRenderStatus">Preparando áudio e prints...</div>
+      <div class="ed-prog-track"><div class="ed-prog-fill" id="edProgFill"></div></div>
+      <div style="font-size:13px;font-weight:800;color:#facc15" id="edProgPct">0%</div>
+      <div style="font-size:11px;color:#94a3b8;margin-top:6px">Mantenha esta tela aberta até concluir (100% offline no aparelho).</div>
+      <div class="row" style="justify-content:center;margin-top:12px">
+        <button class="btn primary" id="btnEdCancelExport">Cancelar Exportação</button>
       </div>
     </div>
   </div>
@@ -638,7 +863,7 @@ Aperte REC para gravar com rolagem suave!</div>
   const prompterText = document.getElementById('prompterText');
 
   const state = {
-    v: 28,
+    v: 29,
     aspect: '9:16',
     quality: '720',
     speed: 10,
@@ -1134,8 +1359,9 @@ Aperte REC para gravar com rolagem suave!</div>
       prompter.style.height = saved.pBox.height;
       prompter.style.transform = 'none';
     }
-    if (saved.v === 28) {
+    if (saved.v === 29 || saved.v === 28) {
       Object.assign(state, saved);
+      state.v = 29;
     } else {
       // Preserve user's calibrated green color, speed, aspect, layout, banner, etc.
       if (saved.aspect) state.aspect = saved.aspect;
@@ -1174,7 +1400,7 @@ Aperte REC para gravar com rolagem suave!</div>
       const rect = prompter.getBoundingClientRect();
       localStorage.setItem('estudioPro_v2', JSON.stringify({
         ...state,
-        v: 28,
+        v: 29,
         script: document.getElementById('scriptInput').value,
         pBox: { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' }
       }));
@@ -1369,7 +1595,7 @@ Aperte REC para gravar com rolagem suave!</div>
 
   // Watchdog: every 2 seconds checks if camera frames actually advanced; auto-recovers without needing camera flip!
   setInterval(() => {
-    if (document.hidden || camBusy || isRecording) return;
+    if (document.hidden || camBusy || isRecording || editorOpen) return;
     if (!camStream) return;
     if (Date.now() - camOpenedAt < 3000) return;
 
@@ -1558,7 +1784,16 @@ Aperte REC para gravar com rolagem suave!</div>
     }
   }, { passive: true });
 
+  let editorOpen = false;
+  let lastRecordedBlobUrl = null;
+  let lastRecordedDuration = 0;
+
   function renderLoop(now) {
+    if (editorOpen) {
+      lastFrameTime = now;
+      requestAnimationFrame(renderLoop);
+      return;
+    }
     const dt = Math.min(0.1, Math.max(0, (now - lastFrameTime) / 1000));
     lastFrameTime = now;
 
@@ -1808,11 +2043,17 @@ Aperte REC para gravar com rolagem suave!</div>
     recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     recorder.onstop = () => {
       const blob = new Blob(chunks, { type: mime });
+      if (lastRecordedBlobUrl) { try { URL.revokeObjectURL(lastRecordedBlobUrl); } catch (e) {} }
       const url = URL.createObjectURL(blob);
+      lastRecordedBlobUrl = url;
+      lastRecordedDuration = Math.max(1, (Date.now() - recStart - pausedAccum) / 1000);
       const ext = mime.includes('mp4') ? 'mp4' : 'webm';
       const dl = document.getElementById('downloadLink');
       dl.href = url;
       dl.download = `estudio-pro-${Date.now()}.${ext}`;
+      document.getElementById('exportModalTitle').textContent = '🎬 Vídeo Gravado!';
+      document.getElementById('btnEditRecorded').textContent = '✂️ Colocar Prints';
+      document.getElementById('btnEditRecorded').style.display = 'inline-block';
       document.getElementById('previewPlayback').src = url;
       document.getElementById('exportModal').classList.add('show');
     };
@@ -2039,6 +2280,654 @@ Aperte REC para gravar com rolagem suave!</div>
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
+
+
+  // =========================================================
+  // Post-Recording Print Overlay Editor Engine (v2.9)
+  // =========================================================
+  const edOverlay = document.getElementById('editorOverlay');
+  const edVideo = document.getElementById('edVideo');
+  const edCanvas = document.getElementById('edCanvas');
+  const edCtx = edCanvas.getContext('2d', { alpha: false });
+  const edScrub = document.getElementById('edScrub');
+  const edTimeLabel = document.getElementById('edTimeLabel');
+  const edListEl = document.getElementById('edList');
+  const edMarkersEl = document.getElementById('edMarkers');
+  const edEmptyMsg = document.getElementById('edEmptyMsg');
+
+  let edLoaded = false;
+  let edDuration = 0;
+  let edOverlays = []; // { id, img, name, start, duration, mode, scale }
+  let edNextId = 1;
+  let edRafId = null;
+  let edExporting = false;
+  let edCancelRequested = false;
+  let edRecorder = null;
+  let edWakeLock = null;
+  let edVideoObjectUrl = null;
+  let edLastExportUrl = null;
+
+  // Dedicated AudioContext for Post-Production Video Preview + Clean Export Mixing
+  let edAudioCtx = null, edAudioSource = null, edAudioDest = null, edRecGain = null, edMonGain = null;
+
+  function ensureEditorAudio() {
+    if (!edAudioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      edAudioCtx = new AC();
+      edAudioDest = edAudioCtx.createMediaStreamDestination();
+      edRecGain = edAudioCtx.createGain();
+      edRecGain.gain.value = 1.0;
+      edMonGain = edAudioCtx.createGain();
+      edMonGain.gain.value = 1.0;
+      edAudioSource = edAudioCtx.createMediaElementSource(edVideo);
+      edAudioSource.connect(edRecGain);
+      edRecGain.connect(edAudioDest);
+      edAudioSource.connect(edMonGain);
+      edMonGain.connect(edAudioCtx.destination);
+    }
+    if (edAudioCtx.state === 'suspended') {
+      edAudioCtx.resume().catch(() => {});
+    }
+    return true;
+  }
+
+  function fmtTime(sec) {
+    if (!isFinite(sec) || sec < 0) sec = 0;
+    const total = Math.floor(sec);
+    const m = String(Math.floor(total / 60)).padStart(2, '0');
+    const s = String(total % 60).padStart(2, '0');
+    return `${m}:${s}`;
+  }
+
+  function fmtTimeFine(sec) {
+    if (!isFinite(sec) || sec < 0) sec = 0;
+    const m = Math.floor(sec / 60);
+    const s = sec - m * 60;
+    const sStr = s.toFixed(1).padStart(4, '0');
+    return `${String(m).padStart(2, '0')}:${sStr}`;
+  }
+
+  function openEditor(useLastRecorded = false) {
+    if (isRecording) {
+      showToast('Pare a gravação antes de abrir o Editor.');
+      return;
+    }
+    closeDrawers();
+    document.getElementById('exportModal').classList.remove('show');
+    const prevPlay = document.getElementById('previewPlayback');
+    try { prevPlay.pause(); } catch (e) {}
+
+    editorOpen = true;
+    edOverlay.classList.add('show');
+
+    if (useLastRecorded && lastRecordedBlobUrl) {
+      loadEditorVideo(lastRecordedBlobUrl, lastRecordedDuration, false);
+    } else if (!edLoaded && lastRecordedBlobUrl) {
+      loadEditorVideo(lastRecordedBlobUrl, lastRecordedDuration, false);
+    }
+    startEditorLoop();
+  }
+
+  function closeEditor() {
+    if (edExporting) return;
+    try { edVideo.pause(); } catch (e) {}
+    document.getElementById('btnEdPlay').textContent = '▶';
+    if (edRafId) { cancelAnimationFrame(edRafId); edRafId = null; }
+    edOverlay.classList.remove('show');
+    editorOpen = false;
+    setTimeout(ensureCameraAlive, 250);
+  }
+
+  function loadEditorVideo(url, fallbackDuration = 0, ownsUrl = false) {
+    try { edVideo.pause(); } catch (e) {}
+    if (edVideoObjectUrl && edVideoObjectUrl !== lastRecordedBlobUrl) {
+      try { URL.revokeObjectURL(edVideoObjectUrl); } catch (e) {}
+    }
+    edVideoObjectUrl = ownsUrl ? url : null;
+    edLoaded = false;
+    edDuration = fallbackDuration > 0 ? fallbackDuration : 0;
+    edVideo.muted = false;
+    edVideo.volume = 1.0;
+    edVideo.src = url;
+    edVideo.load();
+
+    const finalizeMeta = () => {
+      const vw = edVideo.videoWidth || 1280;
+      const vh = edVideo.videoHeight || 720;
+      // Preserve aspect ratio, cap long side at 1280 for fast smooth mobile rendering (or 1920 if 1080p selected)
+      const cap = state.quality === '1080' ? 1920 : 1280;
+      const scale = Math.min(1, cap / Math.max(vw, vh));
+      edCanvas.width = Math.max(2, Math.round((vw * scale) / 2) * 2);
+      edCanvas.height = Math.max(2, Math.round((vh * scale) / 2) * 2);
+
+      if (isFinite(edVideo.duration) && edVideo.duration > 0) {
+        edDuration = edVideo.duration;
+      } else if (fallbackDuration > 0) {
+        edDuration = fallbackDuration;
+      }
+      edLoaded = true;
+      edEmptyMsg.classList.add('hide');
+      edScrub.max = Math.max(0.5, edDuration || 10);
+      edScrub.value = 0;
+      edVideo.currentTime = 0;
+      renderEditorMarkers();
+      renderEditorList();
+      drawEditorFrame();
+    };
+
+    edVideo.onloadedmetadata = () => {
+      // Fix Chromium MediaRecorder WebM/MP4 Infinity duration bug
+      if (!isFinite(edVideo.duration) || edVideo.duration === 0) {
+        let fixed = false;
+        const onSeekFix = () => {
+          if (fixed) return;
+          fixed = true;
+          edVideo.removeEventListener('timeupdate', onSeekFix);
+          edVideo.removeEventListener('seeked', onSeekFix);
+          if (isFinite(edVideo.duration) && edVideo.duration > 0) {
+            edDuration = edVideo.duration;
+          }
+          try { edVideo.currentTime = 0; } catch (e) {}
+          finalizeMeta();
+        };
+        edVideo.addEventListener('timeupdate', onSeekFix);
+        edVideo.addEventListener('seeked', onSeekFix);
+        setTimeout(onSeekFix, 650);
+        try { edVideo.currentTime = 1e6; } catch (e) { onSeekFix(); }
+      } else {
+        finalizeMeta();
+      }
+    };
+
+    edVideo.onended = () => {
+      document.getElementById('btnEdPlay').textContent = '▶';
+      if (edExporting) {
+        finishEditorExport(false);
+      }
+    };
+  }
+
+  function drawOverlayItem(ov, nowT, W, H) {
+    const endT = ov.start + ov.duration;
+    if (nowT < ov.start || nowT > endT) return;
+    if (!ov.img || !ov.img.naturalWidth) return;
+
+    const fadeSec = Math.min(0.32, ov.duration * 0.25);
+    let alpha = 1.0;
+    if (nowT - ov.start < fadeSec) alpha = (nowT - ov.start) / fadeSec;
+    else if (endT - nowT < fadeSec) alpha = (endT - nowT) / fadeSec;
+    alpha = Math.max(0, Math.min(1, alpha));
+    // Smooth ease
+    const ease = alpha * alpha * (3 - 2 * alpha);
+    const enterZoom = 0.96 + 0.04 * ease;
+
+    const iw = ov.img.naturalWidth;
+    const ih = ov.img.naturalHeight;
+    const imgRatio = iw / ih;
+    const minSide = Math.min(W, H);
+    const radius = Math.round(minSide * 0.024);
+
+    edCtx.save();
+    edCtx.globalAlpha = ease;
+
+    if (ov.mode === 'full') {
+      // Full-frame cover (for title screens / full artwork)
+      const cRatio = W / H;
+      let rw, rh;
+      if (imgRatio > cRatio) { rh = H * enterZoom; rw = rh * imgRatio; }
+      else { rw = W * enterZoom; rh = rw / imgRatio; }
+      edCtx.drawImage(ov.img, (W - rw) / 2, (H - rh) / 2, rw, rh);
+      edCtx.restore();
+      return;
+    }
+
+    // Determine bounding box for card modes (using contain so document text is NEVER cropped!)
+    let boxX = 0, boxY = 0, boxW = W, boxH = H;
+    const pad = Math.round(minSide * 0.045);
+
+    if (ov.mode === 'center') {
+      // Subtle dark cinema backdrop so documents stand out crisply
+      edCtx.fillStyle = `rgba(5, 7, 12, ${0.62 * ease})`;
+      edCtx.fillRect(0, 0, W, H);
+      const frac = ov.scale;
+      boxW = (W - pad * 2) * frac;
+      boxH = (H - pad * 2) * frac;
+      boxX = (W - boxW) / 2;
+      boxY = (H - boxH) / 2;
+    } else if (ov.mode === 'right') {
+      const frac = ov.scale;
+      boxW = W * 0.46 * frac;
+      boxH = (H - pad * 2) * Math.min(1, frac + 0.08);
+      boxX = W - boxW - pad;
+      boxY = (H - boxH) / 2;
+    } else if (ov.mode === 'left') {
+      const frac = ov.scale;
+      boxW = W * 0.46 * frac;
+      boxH = (H - pad * 2) * Math.min(1, frac + 0.08);
+      boxX = pad;
+      boxY = (H - boxH) / 2;
+    } else if (ov.mode === 'top') {
+      const frac = ov.scale;
+      boxW = (W - pad * 2) * frac;
+      boxH = H * 0.44 * frac;
+      boxX = (W - boxW) / 2;
+      boxY = pad;
+    }
+
+    // Fit image inside box keeping full aspect ratio (zero text cutoff)
+    let dw, dh;
+    if (imgRatio > boxW / boxH) {
+      dw = boxW * enterZoom;
+      dh = dw / imgRatio;
+    } else {
+      dh = boxH * enterZoom;
+      dw = dh * imgRatio;
+    }
+    const dx = boxX + (boxW - dw) / 2;
+    const dy = boxY + (boxH - dh) / 2;
+
+    // Shadow card
+    edCtx.save();
+    edCtx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+    edCtx.shadowBlur = Math.round(minSide * 0.04);
+    edCtx.shadowOffsetY = Math.round(minSide * 0.012);
+    edCtx.fillStyle = '#09090b';
+    edCtx.beginPath();
+    edCtx.roundRect(dx, dy, dw, dh, radius);
+    edCtx.fill();
+    edCtx.restore();
+
+    // Clipped document image
+    edCtx.save();
+    edCtx.beginPath();
+    edCtx.roundRect(dx, dy, dw, dh, radius);
+    edCtx.clip();
+    edCtx.drawImage(ov.img, dx, dy, dw, dh);
+    edCtx.restore();
+
+    // Clean subtle frame border
+    edCtx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+    edCtx.lineWidth = Math.max(2, Math.round(minSide * 0.004));
+    edCtx.beginPath();
+    edCtx.roundRect(dx, dy, dw, dh, radius);
+    edCtx.stroke();
+
+    edCtx.restore();
+  }
+
+  function drawEditorFrame() {
+    const W = edCanvas.width, H = edCanvas.height;
+    edCtx.fillStyle = '#000';
+    edCtx.fillRect(0, 0, W, H);
+    if (!edLoaded || edVideo.readyState < 2) return;
+
+    edCtx.drawImage(edVideo, 0, 0, W, H);
+    const nowT = edVideo.currentTime || 0;
+    for (let i = 0; i < edOverlays.length; i++) {
+      drawOverlayItem(edOverlays[i], nowT, W, H);
+    }
+  }
+
+  let lastHighlightIdx = '';
+  function startEditorLoop() {
+    if (edRafId) cancelAnimationFrame(edRafId);
+    const tick = () => {
+      if (!editorOpen) return;
+      if (edLoaded) {
+        drawEditorFrame();
+        const cur = edVideo.currentTime || 0;
+        if (!edExporting) {
+          edScrub.value = cur;
+          edTimeLabel.textContent = `${fmtTime(cur)} / ${fmtTime(edDuration)}`;
+          // Highlight active overlay cards without rebuilding DOM every frame
+          const activeKey = edOverlays.map(o => (cur >= o.start && cur <= o.start + o.duration) ? o.id : '').join(',');
+          if (activeKey !== lastHighlightIdx) {
+            lastHighlightIdx = activeKey;
+            edListEl.querySelectorAll('.ed-card').forEach(card => {
+              const cid = Number(card.dataset.id);
+              const ov = edOverlays.find(o => o.id === cid);
+              const on = ov && cur >= ov.start && cur <= ov.start + ov.duration;
+              card.classList.toggle('active-now', !!on);
+            });
+          }
+        } else {
+          const pct = edDuration > 0 ? Math.min(99, Math.round((cur / edDuration) * 100)) : 0;
+          document.getElementById('edProgFill').style.width = pct + '%';
+          document.getElementById('edProgPct').textContent = `${pct}%`;
+          document.getElementById('edRenderStatus').textContent = `Renderizando: ${fmtTime(cur)} / ${fmtTime(edDuration)}`;
+        }
+      }
+      edRafId = requestAnimationFrame(tick);
+    };
+    edRafId = requestAnimationFrame(tick);
+  }
+
+  function renderEditorMarkers() {
+    edMarkersEl.innerHTML = '';
+    const dur = Math.max(0.5, edDuration || 10);
+    edOverlays.forEach(ov => {
+      const bar = document.createElement('div');
+      bar.className = 'ed-marker-bar';
+      const leftPct = Math.max(0, Math.min(100, (ov.start / dur) * 100));
+      const widthPct = Math.max(1, Math.min(100 - leftPct, (ov.duration / dur) * 100));
+      bar.style.left = leftPct + '%';
+      bar.style.width = widthPct + '%';
+      edMarkersEl.appendChild(bar);
+    });
+  }
+
+  function renderEditorList() {
+    edOverlays.sort((a, b) => a.start - b.start);
+    document.getElementById('edCountLabel').textContent = `Prints na linha do tempo (${edOverlays.length})`;
+    renderEditorMarkers();
+    edListEl.innerHTML = '';
+
+    if (!edOverlays.length) {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'text-align:center;color:#94a3b8;font-size:12px;padding:18px 10px;border:1px dashed rgba(255,255,255,0.16);border-radius:12px;';
+      empty.innerHTML = 'Arraste a linha do tempo até o momento exato da fala e toque em <b style="color:#86efac">+ Print Aqui</b> para sobrepor documentos ou capa.';
+      edListEl.appendChild(empty);
+      return;
+    }
+
+    edOverlays.forEach((ov, idx) => {
+      const card = document.createElement('div');
+      card.className = 'ed-card';
+      card.dataset.id = ov.id;
+      const endT = ov.start + ov.duration;
+      card.innerHTML = `
+        <div class="ed-card-top">
+          <img class="ed-card-thumb" src="${ov.img.src}" alt="" />
+          <div class="ed-card-info">
+            <div class="ed-card-name">#${idx + 1} · ${ov.name}</div>
+            <div class="ed-card-range">⏱ ${fmtTime(ov.start)} → ${fmtTime(endT)} (${ov.duration.toFixed(0)}s)</div>
+          </div>
+          <button class="ed-step-btn" data-act="jump" title="Ver no vídeo">👁️</button>
+          <button class="ed-step-btn" data-act="here" title="Trazer para o tempo atual">📍</button>
+          <button class="ed-step-btn" data-act="del" style="color:#fca5a5" title="Remover">🗑️</button>
+        </div>
+        <div class="ed-grid">
+          <div class="ed-box">
+            <div class="ed-box-lbl"><span>Início</span><span>${fmtTimeFine(ov.start)}</span></div>
+            <div class="ed-stepper">
+              <button class="ed-step-btn" data-act="s-1">-1s</button>
+              <button class="ed-step-btn" data-act="s-05">-.5</button>
+              <button class="ed-step-btn" data-act="s+05">+.5</button>
+              <button class="ed-step-btn" data-act="s+1">+1s</button>
+            </div>
+          </div>
+          <div class="ed-box">
+            <div class="ed-box-lbl"><span>Duração</span><span>${ov.duration.toFixed(0)}s</span></div>
+            <div class="ed-stepper">
+              <button class="ed-step-btn" data-act="d-2">-2s</button>
+              <button class="ed-step-btn" data-act="d-1">-1s</button>
+              <button class="ed-step-btn" data-act="d+1">+1s</button>
+              <button class="ed-step-btn" data-act="d+2">+2s</button>
+            </div>
+          </div>
+        </div>
+        <div class="ed-grid">
+          <div class="ed-box">
+            <div class="ed-box-lbl"><span>Posição / Estilo</span></div>
+            <select data-act="mode">
+              <option value="center" ${ov.mode === 'center' ? 'selected' : ''}>Destaque Central (Doc)</option>
+              <option value="right" ${ov.mode === 'right' ? 'selected' : ''}>Lado Direito (Você Visível)</option>
+              <option value="left" ${ov.mode === 'left' ? 'selected' : ''}>Lado Esquerdo (Você Visível)</option>
+              <option value="top" ${ov.mode === 'top' ? 'selected' : ''}>Topo Flutuante (9:16)</option>
+              <option value="full" ${ov.mode === 'full' ? 'selected' : ''}>Tela Cheia 100% (Capa)</option>
+            </select>
+          </div>
+          <div class="ed-box">
+            <div class="ed-box-lbl"><span>Tamanho</span><span>${Math.round(ov.scale * 100)}%</span></div>
+            <input type="range" data-act="scale" min="0.45" max="1.0" step="0.05" value="${ov.scale}" />
+          </div>
+        </div>
+      `;
+
+      card.addEventListener('click', (e) => {
+        const act = e.target?.dataset?.act;
+        if (!act) return;
+        const maxStart = Math.max(0, (edDuration || 600) - 0.5);
+        if (act === 'del') {
+          edOverlays = edOverlays.filter(x => x.id !== ov.id);
+          renderEditorList();
+          drawEditorFrame();
+        } else if (act === 'jump') {
+          if (edLoaded) {
+            edVideo.currentTime = Math.min(edDuration, ov.start + Math.min(0.5, ov.duration / 2));
+            drawEditorFrame();
+          }
+        } else if (act === 'here') {
+          ov.start = Math.max(0, edVideo.currentTime || 0);
+          renderEditorList();
+          drawEditorFrame();
+          showToast(`📍 Movido para ${fmtTime(ov.start)}`);
+        } else if (act === 's-1') { ov.start = Math.max(0, ov.start - 1); renderEditorList(); drawEditorFrame(); }
+        else if (act === 's-05') { ov.start = Math.max(0, ov.start - 0.5); renderEditorList(); drawEditorFrame(); }
+        else if (act === 's+05') { ov.start = Math.min(maxStart, ov.start + 0.5); renderEditorList(); drawEditorFrame(); }
+        else if (act === 's+1') { ov.start = Math.min(maxStart, ov.start + 1); renderEditorList(); drawEditorFrame(); }
+        else if (act === 'd-2') { ov.duration = Math.max(1, ov.duration - 2); renderEditorList(); drawEditorFrame(); }
+        else if (act === 'd-1') { ov.duration = Math.max(1, ov.duration - 1); renderEditorList(); drawEditorFrame(); }
+        else if (act === 'd+1') { ov.duration = Math.min(60, ov.duration + 1); renderEditorList(); drawEditorFrame(); }
+        else if (act === 'd+2') { ov.duration = Math.min(60, ov.duration + 2); renderEditorList(); drawEditorFrame(); }
+      });
+
+      card.querySelector('[data-act="mode"]').onchange = (e) => {
+        ov.mode = e.target.value;
+        drawEditorFrame();
+      };
+      card.querySelector('[data-act="scale"]').oninput = (e) => {
+        ov.scale = parseFloat(e.target.value);
+        e.target.previousElementSibling.lastElementChild.textContent = Math.round(ov.scale * 100) + '%';
+        drawEditorFrame();
+      };
+
+      edListEl.appendChild(card);
+    });
+  }
+
+  // Export final video with prints baked in + original audio preserved (100% offline)
+  async function startEditorExport() {
+    if (!edLoaded || !edDuration) {
+      showToast('Carregue ou grave um vídeo primeiro.');
+      return;
+    }
+    if (edExporting) return;
+
+    ensureEditorAudio();
+    try { edVideo.pause(); } catch (e) {}
+
+    edExporting = true;
+    edCancelRequested = false;
+    document.getElementById('edProgFill').style.width = '0%';
+    document.getElementById('edProgPct').textContent = '0%';
+    document.getElementById('edRenderStatus').textContent = 'Iniciando renderização...';
+    document.getElementById('edRenderOverlay').classList.add('show');
+
+    // Keep Android screen awake during export
+    try {
+      if (navigator.wakeLock) {
+        edWakeLock = await navigator.wakeLock.request('screen');
+      }
+    } catch (e) {}
+
+    // Mute speaker monitor if checkbox enabled, while keeping recording audio bus at 100%
+    const muteMon = document.getElementById('edMuteExport').checked;
+    if (edMonGain) edMonGain.gain.value = muteMon ? 0.0 : 1.0;
+    if (edRecGain) edRecGain.gain.value = 1.0;
+    edVideo.muted = false;
+    edVideo.volume = 1.0;
+
+    // Seek cleanly to 0 before starting recorder
+    if ((edVideo.currentTime || 0) > 0.05) {
+      await new Promise((resolve) => {
+        const done = () => { edVideo.removeEventListener('seeked', done); resolve(); };
+        edVideo.addEventListener('seeked', done);
+        edVideo.currentTime = 0;
+        setTimeout(done, 400);
+      });
+    }
+
+    drawEditorFrame();
+
+    const vidStream = edCanvas.captureStream(30);
+    const tracks = [...vidStream.getVideoTracks()];
+    if (edAudioDest && edAudioDest.stream.getAudioTracks().length) {
+      tracks.push(...edAudioDest.stream.getAudioTracks());
+    }
+    const mixed = new MediaStream(tracks);
+    const mime = MediaRecorder.isTypeSupported('video/mp4;codecs=avc1,mp4a.40.2') ? 'video/mp4;codecs=avc1,mp4a.40.2'
+      : MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4'
+      : MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus'
+      : 'video/webm';
+
+    const edChunks = [];
+    const bitrate = state.quality === '1080' ? 8000000 : 5500000;
+    edRecorder = new MediaRecorder(mixed, { mimeType: mime, videoBitsPerSecond: bitrate });
+    edRecorder.ondataavailable = (e) => { if (e.data && e.data.size) edChunks.push(e.data); };
+    edRecorder.onstop = () => {
+      if (edWakeLock) { try { edWakeLock.release(); } catch (e) {} edWakeLock = null; }
+      if (edMonGain) edMonGain.gain.value = 1.0;
+      document.getElementById('edRenderOverlay').classList.remove('show');
+      edExporting = false;
+
+      if (edCancelRequested) {
+        showToast('Exportação cancelada.');
+        return;
+      }
+
+      const blob = new Blob(edChunks, { type: mime });
+      if (edLastExportUrl) { try { URL.revokeObjectURL(edLastExportUrl); } catch (e) {} }
+      edLastExportUrl = URL.createObjectURL(blob);
+      const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+      const dl = document.getElementById('downloadLink');
+      dl.href = edLastExportUrl;
+      dl.download = `estudio-pro-editado-${Date.now()}.${ext}`;
+      document.getElementById('exportModalTitle').textContent = '✅ Vídeo Final com Prints Pronto!';
+      document.getElementById('btnEditRecorded').textContent = '✂️ Voltar ao Editor';
+      document.getElementById('btnEditRecorded').style.display = 'inline-block';
+      document.getElementById('previewPlayback').src = edLastExportUrl;
+      document.getElementById('exportModal').classList.add('show');
+    };
+
+    edRecorder.start(250);
+    try {
+      await edVideo.play();
+    } catch (e) {
+      finishEditorExport(true);
+      showToast('Erro ao iniciar reprodução para exportar.');
+    }
+  }
+
+  function finishEditorExport(cancelled = false) {
+    if (!edExporting) return;
+    edCancelRequested = cancelled;
+    try { edVideo.pause(); } catch (e) {}
+    if (edRecorder && edRecorder.state !== 'inactive') {
+      edRecorder.stop();
+    } else {
+      document.getElementById('edRenderOverlay').classList.remove('show');
+      edExporting = false;
+    }
+  }
+
+  // Editor UI Bindings
+  document.getElementById('btnOpenEditorTop').onclick = () => openEditor(false);
+  document.getElementById('btnEditRecorded').onclick = () => {
+    const title = document.getElementById('exportModalTitle').textContent;
+    if (title.includes('Prints Pronto')) {
+      document.getElementById('exportModal').classList.remove('show');
+      try { document.getElementById('previewPlayback').pause(); } catch (e) {}
+    } else {
+      openEditor(true);
+    }
+  };
+  document.getElementById('btnCloseExport').onclick = () => {
+    try { document.getElementById('previewPlayback').pause(); } catch (e) {}
+    document.getElementById('exportModal').classList.remove('show');
+  };
+  document.getElementById('btnEdClose').onclick = closeEditor;
+  document.getElementById('btnEdExport').onclick = startEditorExport;
+  document.getElementById('btnEdCancelExport').onclick = () => finishEditorExport(true);
+
+  const handleEdVideoFile = (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const url = URL.createObjectURL(f);
+    loadEditorVideo(url, 0, true);
+    e.target.value = '';
+  };
+  document.getElementById('edVideoInput').onchange = handleEdVideoFile;
+  document.getElementById('edVideoInputEmpty').onchange = handleEdVideoFile;
+
+  document.getElementById('btnEdPlay').onclick = async () => {
+    if (!edLoaded || edExporting) return;
+    ensureEditorAudio();
+    if (edMonGain) edMonGain.gain.value = 1.0;
+    if (edVideo.paused) {
+      if (edDuration && edVideo.currentTime >= edDuration - 0.1) edVideo.currentTime = 0;
+      try {
+        await edVideo.play();
+        document.getElementById('btnEdPlay').textContent = '⏸';
+      } catch (e) {}
+    } else {
+      edVideo.pause();
+      document.getElementById('btnEdPlay').textContent = '▶';
+    }
+  };
+  document.getElementById('btnEdStart').onclick = () => {
+    if (!edLoaded || edExporting) return;
+    edVideo.currentTime = 0;
+    drawEditorFrame();
+  };
+  document.getElementById('btnEdBack5').onclick = () => {
+    if (!edLoaded || edExporting) return;
+    edVideo.currentTime = Math.max(0, (edVideo.currentTime || 0) - 5);
+    drawEditorFrame();
+  };
+  document.getElementById('btnEdFwd5').onclick = () => {
+    if (!edLoaded || edExporting) return;
+    edVideo.currentTime = Math.min(edDuration || 9999, (edVideo.currentTime || 0) + 5);
+    drawEditorFrame();
+  };
+  edScrub.oninput = (e) => {
+    if (!edLoaded || edExporting) return;
+    edVideo.currentTime = parseFloat(e.target.value);
+    edTimeLabel.textContent = `${fmtTime(edVideo.currentTime)} / ${fmtTime(edDuration)}`;
+    drawEditorFrame();
+  };
+
+  document.getElementById('edAddPrintInput').onchange = (e) => {
+    const files = [...e.target.files];
+    if (!files.length) return;
+    const baseT = Math.max(0, edVideo.currentTime || 0);
+    files.forEach((file, idx) => {
+      const img = new Image();
+      img.onload = () => {
+        edOverlays.push({
+          id: edNextId++,
+          img,
+          name: (file.name.replace(/\.[^/.]+$/, '').replace(/[<>&"]/g, '').slice(0, 26)) || `Print ${edNextId}`,
+          start: baseT + idx * 7,
+          duration: 6,
+          mode: 'center',
+          scale: 0.88
+        });
+        renderEditorList();
+        drawEditorFrame();
+      };
+      img.src = URL.createObjectURL(file);
+    });
+    e.target.value = '';
+    showToast(files.length > 1 ? `🖼️ ${files.length} prints adicionados!` : `🖼️ Print inserido em ${fmtTime(baseT)}`);
+  };
+
+  document.getElementById('btnEdClearAll').onclick = () => {
+    edOverlays = [];
+    renderEditorList();
+    drawEditorFrame();
+  };
 
   initCamera(false);
   requestAnimationFrame(renderLoop);
