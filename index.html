@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Estúdio Pro" />
   <link rel="manifest" href="manifest.json" />
-  <title>Estúdio Pro v2.7 — Teleprompter, React & Estúdio Virtual</title>
+  <title>Estúdio Pro v2.8 — Teleprompter, React & Estúdio Virtual</title>
   <style>
     :root {
       --bg: #09090b;
@@ -41,6 +41,12 @@
     }
     body.landscape #stage {
       width: 100%; height: auto; max-height: 100%; max-width: 100%; aspect-ratio: 16/9;
+    }
+
+    /* Keep hidden video elements rendered at 2x2px instead of display:none so Android WebView/Chrome never suspends camera decoding */
+    .hidden-media {
+      position: fixed; top: 0; left: 0; width: 2px; height: 2px;
+      opacity: 0.001; pointer-events: none; z-index: -1;
     }
 
     /* Non-blocking Camera Status Banner */
@@ -297,9 +303,9 @@
 <div id="app">
   <canvas id="stage" width="720" height="1280"></canvas>
 
-  <!-- Hidden Media Sources -->
-  <video id="camVideo" playsinline autoplay muted style="display:none"></video>
-  <video id="reactVideo" playsinline loop crossorigin="anonymous" style="display:none"></video>
+  <!-- Active Offscreen Media Sources (NOT display:none to prevent Android WebView freeze) -->
+  <video id="camVideo" class="hidden-media" playsinline autoplay muted></video>
+  <video id="reactVideo" class="hidden-media" playsinline loop crossorigin="anonymous"></video>
 
   <!-- Non-blocking Camera Status Banner -->
   <div id="camBanner">
@@ -379,17 +385,17 @@ Aperte REC para gravar com rolagem suave!</div>
     <button class="dock-btn" id="btnTogglePrompter"><span class="ico">💬</span><span>Texto</span></button>
   </div>
 
-  <!-- Drawer: Estúdio Virtual (Chroma Key HSV GPU) -->
+  <!-- Drawer: Estúdio Virtual (Chroma Key HSV GPU v2.8) -->
   <div class="drawer" id="drawerChroma">
     <div class="drawer-head">
-      <span>🟢 Estúdio Virtual (Chroma HSV v2.7)</span>
+      <span>🟢 Estúdio Virtual (v2.8 Anti-Freeze)</span>
       <button class="btn" onclick="closeDrawers()">Fechar</button>
     </div>
 
     <div class="switch-card" id="chromaSwitchCard">
       <div>
         <div style="font-weight:800;font-size:13px">Projetar Estúdio Virtual ao Vivo</div>
-        <div style="font-size:11px;color:#94a3b8">Recorte por matiz HSV — funciona com verde limão e sombras</div>
+        <div style="font-size:11px;color:#94a3b8">Recorte suave HSV + anti-travamento de câmera</div>
       </div>
       <input type="checkbox" id="chkChromaOn" style="width:22px;height:22px;accent-color:#22c55e;cursor:pointer" />
     </div>
@@ -425,24 +431,24 @@ Aperte REC para gravar com rolagem suave!</div>
     </div>
 
     <div class="field">
-      <label>Tolerância (Remover Verde) <span id="simVal">36%</span></label>
-      <input type="range" id="chromaSim" min="0.10" max="0.80" step="0.01" value="0.36" />
+      <label>Tolerância (Remover Verde) <span id="simVal">34%</span></label>
+      <input type="range" id="chromaSim" min="0.10" max="0.80" step="0.01" value="0.34" />
     </div>
     <div class="field">
-      <label>Suavidade da Borda <span id="smoothVal">14%</span></label>
-      <input type="range" id="chromaSmooth" min="0.02" max="0.45" step="0.01" value="0.14" />
+      <label>Suavidade da Borda (Anti-Corte ao Mexer) <span id="smoothVal">18%</span></label>
+      <input type="range" id="chromaSmooth" min="0.02" max="0.45" step="0.01" value="0.18" />
     </div>
     <div class="field">
       <label>Despill (Tirar Reflexo Verde do Cabelo/Ombro) <span id="spillVal">70%</span></label>
       <input type="range" id="chromaSpill" min="0" max="1" step="0.02" value="0.70" />
     </div>
     <div class="field">
-      <label>Zoom do Cenário (Ocultar Chão) <span id="bgZoomVal">115%</span></label>
-      <input type="range" id="chromaBgZoom" min="1.0" max="2.0" step="0.05" value="1.15" />
+      <label>Zoom do Cenário (Oculta Chão e Preserva Letreiro) <span id="bgZoomVal">108%</span></label>
+      <input type="range" id="chromaBgZoom" min="1.0" max="2.0" step="0.02" value="1.08" />
     </div>
     <div class="field">
-      <label>Altura do Cenário (Subir / Descer Letreiro) <span id="bgYVal">-8%</span></label>
-      <input type="range" id="chromaBgY" min="-0.30" max="0.30" step="0.01" value="-0.08" />
+      <label>Posição do Letreiro (Descer ◀ ▶ Subir) <span id="bgYVal">0%</span></label>
+      <input type="range" id="chromaBgY" min="-0.30" max="0.30" step="0.01" value="0.00" />
     </div>
     <div class="field">
       <label>Desfoque do Estúdio <span id="blurVal">10%</span></label>
@@ -605,6 +611,14 @@ Aperte REC para gravar com rolagem suave!</div>
   let pickingColor = false;
   let toastTimer = null;
 
+  // Anti-Freeze Camera Frame Watchdog
+  let camFrameSeq = 0;
+  let lastWatchdogSeq = -1;
+  let lastDecodedCount = -1;
+  let staleChecks = 0;
+  let camOpenedAt = 0;
+  let muteRecoverTimer = null;
+
   // Audio Mixer
   let audioCtx, audioDest, micSource, reactSource, reactGain, analyser, vuData;
 
@@ -617,7 +631,6 @@ Aperte REC para gravar com rolagem suave!</div>
   let scrollPos = 0;
   let lastFrameTime = performance.now();
   let lastCanvasDraw = 0;
-  let lastCamTime = -1;
   const FRAME_INTERVAL = 1000 / 30;
 
   const prompter = document.getElementById('prompter');
@@ -625,7 +638,7 @@ Aperte REC para gravar com rolagem suave!</div>
   const prompterText = document.getElementById('prompterText');
 
   const state = {
-    v: 27,
+    v: 28,
     aspect: '9:16',
     quality: '720',
     speed: 10,
@@ -641,15 +654,15 @@ Aperte REC para gravar com rolagem suave!</div>
     bannerText: 'URGENTE: VEJA O QUE ESTÁ ACONTECENDO EM BRASÍLIA',
     bannerStyle: 'plantao',
     bannerPos: 'mid',
-    // HSV Chroma Key v2.7 defaults calibrated for lime/chroma green cloth
+    // HSV Chroma Key v2.8 defaults: top-anchored zoom preserves sign while cropping floor
     chromaOn: false,
     chromaColor: '#6e8711',
-    chromaSim: 0.36,
-    chromaSmooth: 0.14,
+    chromaSim: 0.34,
+    chromaSmooth: 0.18,
     chromaSpill: 0.70,
     chromaBlur: 0.10,
-    chromaBgZoom: 1.15,
-    chromaBgY: -0.08
+    chromaBgZoom: 1.08,
+    chromaBgY: 0.00
   };
 
   function showToast(msg) {
@@ -657,7 +670,7 @@ Aperte REC para gravar com rolagem suave!</div>
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
   }
 
   // =========================================================
@@ -787,8 +800,7 @@ Aperte REC para gravar com rolagem suave!</div>
     try {
       sampleCtx.drawImage(camVideo, 0, 0, 96, 96);
       const data = sampleCtx.getImageData(0, 0, 96, 96).data;
-      // Histogram of hue bins between 50° and 175° (covers lime-green, yellow-green & emerald chroma)
-      const bins = new Int32Array(26); // 5° per bin
+      const bins = new Int32Array(26);
       const sumR = new Float64Array(26);
       const sumG = new Float64Array(26);
       const sumB = new Float64Array(26);
@@ -812,7 +824,6 @@ Aperte REC para gravar com rolagem suave!</div>
         return false;
       }
 
-      // Find dominant green hue bin and include neighboring +-1 bins for smooth average
       let bestIdx = 0;
       for (let i = 1; i < 26; i++) {
         if (bins[i] > bins[bestIdx]) bestIdx = i;
@@ -839,22 +850,26 @@ Aperte REC para gravar com rolagem suave!</div>
   }
 
   // =========================================================
-  // WebGL GPU Chroma Key v2.7 (HSV Hue/Sat + Adaptive Despill)
+  // WebGL GPU Chroma Key v2.8 (Top-Anchored Zoom + Edge Feather + Context Recovery)
   // =========================================================
   const chromaCanvas = document.createElement('canvas');
   chromaCanvas.width = 720;
   chromaCanvas.height = 1280;
-  const gl = chromaCanvas.getContext('webgl', {
-    alpha: false,
-    antialias: false,
-    depth: false,
-    stencil: false,
-    premultipliedAlpha: false,
-    powerPreference: 'high-performance'
-  });
-
+  let gl = null;
   let chromaEngine = null;
-  if (gl) {
+
+  function initWebGL() {
+    gl = chromaCanvas.getContext('webgl', {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      premultipliedAlpha: false,
+      powerPreference: 'high-performance'
+    });
+    chromaEngine = null;
+    if (!gl) return;
+
     const vsSrc = `
       attribute vec2 a_pos;
       varying vec2 v_texCoord;
@@ -878,6 +893,7 @@ Aperte REC para gravar com rolagem suave!</div>
       uniform float u_bgOffsetY;
       uniform vec2 u_camUvScale;
       uniform vec2 u_bgUvScale;
+      uniform vec2 u_camTexel;
 
       vec3 rgb2hsv(vec3 c) {
         vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
@@ -888,9 +904,28 @@ Aperte REC para gravar com rolagem suave!</div>
         return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
       }
 
+      float calcKeyAlpha(vec3 col, out float outDh) {
+        vec3 hsv = rgb2hsv(col);
+        float dh = abs(hsv.x - u_keyHsv.x);
+        dh = min(dh, 1.0 - dh);
+        outDh = dh;
+
+        float hueTol = 0.025 + u_similarity * 0.15;
+        float hueSmooth = max(0.015, u_smoothness * 0.14);
+        float minSat = max(0.14, u_keyHsv.y * (0.46 - u_similarity * 0.34));
+
+        float mHue = 1.0 - clamp((dh - hueTol) / hueSmooth, 0.0, 1.0);
+        float mSat = clamp((hsv.y - minSat) / 0.15, 0.0, 1.0);
+        float mVal = clamp((hsv.z - 0.08) / 0.08, 0.0, 1.0);
+        return 1.0 - (mHue * mSat * mVal);
+      }
+
       void main() {
-        vec2 bgUv = (v_texCoord - 0.5) * (u_bgUvScale / max(u_bgZoom, 0.1)) + 0.5;
-        bgUv.y += u_bgOffsetY;
+        // Top-anchored studio zoom (pivotY = 0.85) so zooming in hides the floor WITHOUT cutting the top sign!
+        // u_bgOffsetY > 0 moves studio UP; u_bgOffsetY < 0 moves studio/sign DOWN.
+        vec2 bgUv;
+        bgUv.x = (v_texCoord.x - 0.5) * (u_bgUvScale.x / max(u_bgZoom, 0.1)) + 0.5;
+        bgUv.y = (v_texCoord.y - 0.85) * (u_bgUvScale.y / max(u_bgZoom, 0.1)) + 0.85 - u_bgOffsetY;
         vec3 bgColor = texture2D(u_bg, clamp(bgUv, 0.0, 1.0)).rgb;
 
         vec2 camUv = (v_texCoord - 0.5) * (u_camUvScale / max(u_camZoom, 0.1)) + 0.5;
@@ -904,30 +939,29 @@ Aperte REC para gravar com rolagem suave!</div>
         }
 
         vec3 camColor = texture2D(u_cam, camUv).rgb;
-        vec3 camHsv = rgb2hsv(camColor);
+        float dhCenter = 0.0;
+        float aCenter = calcKeyAlpha(camColor, dhCenter);
 
-        // Circular hue distance (0..0.5) — rock-solid under bright light AND deep shadows
-        float dh = abs(camHsv.x - u_keyHsv.x);
-        dh = min(dh, 1.0 - dh);
-
-        float hueTol = 0.025 + u_similarity * 0.15;
-        float hueSmooth = max(0.015, u_smoothness * 0.14);
-
-        // Saturation & brightness gates protect gray/white/black walls, hair & skin
-        float minSat = max(0.14, u_keyHsv.y * (0.46 - u_similarity * 0.34));
-        float mHue = 1.0 - clamp((dh - hueTol) / hueSmooth, 0.0, 1.0);
-        float mSat = clamp((camHsv.y - minSat) / 0.15, 0.0, 1.0);
-        float mVal = clamp((camHsv.z - 0.08) / 0.08, 0.0, 1.0);
-
-        float alpha = 1.0 - (mHue * mSat * mVal);
+        // Subtle 5-tap edge feathering to soften contours during fast head movement
+        float dTmp = 0.0;
+        float alpha = aCenter;
+        if (aCenter > 0.005 && aCenter < 0.995) {
+          float a1 = calcKeyAlpha(texture2D(u_cam, clamp(camUv + vec2( u_camTexel.x,  u_camTexel.y), 0.0, 1.0)).rgb, dTmp);
+          float a2 = calcKeyAlpha(texture2D(u_cam, clamp(camUv + vec2(-u_camTexel.x,  u_camTexel.y), 0.0, 1.0)).rgb, dTmp);
+          float a3 = calcKeyAlpha(texture2D(u_cam, clamp(camUv + vec2( u_camTexel.x, -u_camTexel.y), 0.0, 1.0)).rgb, dTmp);
+          float a4 = calcKeyAlpha(texture2D(u_cam, clamp(camUv + vec2(-u_camTexel.x, -u_camTexel.y), 0.0, 1.0)).rgb, dTmp);
+          alpha = (aCenter * 2.0 + a1 + a2 + a3 + a4) / 6.0;
+        }
         alpha = alpha * alpha * (3.0 - 2.0 * alpha);
 
-        // Adaptive Despill (works for both lime/yellow-green and emerald green cloths)
+        // Adaptive Despill
+        float hueTol = 0.025 + u_similarity * 0.15;
+        float hueSmooth = max(0.015, u_smoothness * 0.14);
         float maxRB = max(camColor.r, camColor.b);
         float avgRB = 0.5 * (camColor.r + camColor.b);
         float spillLimit = mix(maxRB, avgRB, 0.22);
         float spillExcess = max(0.0, camColor.g - spillLimit);
-        float edgeZone = 1.0 - clamp((dh - hueTol) / (hueSmooth * 2.5 + 0.06), 0.0, 1.0);
+        float edgeZone = 1.0 - clamp((dhCenter - hueTol) / (hueSmooth * 2.5 + 0.06), 0.0, 1.0);
         float spillFactor = u_spill * (0.35 + 0.65 * edgeZone);
         vec3 despilled = camColor;
         despilled.g -= spillExcess * spillFactor;
@@ -952,56 +986,69 @@ Aperte REC para gravar com rolagem suave!</div>
 
     const vs = compileShader(gl.VERTEX_SHADER, vsSrc);
     const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
-    if (vs && fs) {
-      const prog = gl.createProgram();
-      gl.attachShader(prog, vs);
-      gl.attachShader(prog, fs);
-      gl.linkProgram(prog);
-      gl.useProgram(prog);
+    if (!vs || !fs) return;
 
-      const buf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
-        -1, -1,  1, -1, -1,  1,
-        -1,  1,  1, -1,  1,  1
-      ]), gl.STATIC_DRAW);
-      const aPos = gl.getAttribLocation(prog, 'a_pos');
-      gl.enableVertexAttribArray(aPos);
-      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
 
-      function makeTexture(unit) {
-        const tex = gl.createTexture();
-        gl.activeTexture(gl.TEXTURE0 + unit);
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        return tex;
-      }
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+      -1, -1,  1, -1, -1,  1,
+      -1,  1,  1, -1,  1,  1
+    ]), gl.STATIC_DRAW);
+    const aPos = gl.getAttribLocation(prog, 'a_pos');
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-      const camTex = makeTexture(0);
-      const bgTex = makeTexture(1);
-
-      gl.uniform1i(gl.getUniformLocation(prog, 'u_cam'), 0);
-      gl.uniform1i(gl.getUniformLocation(prog, 'u_bg'), 1);
-
-      chromaEngine = {
-        prog, camTex, bgTex,
-        uKeyHsv: gl.getUniformLocation(prog, 'u_keyHsv'),
-        uSim: gl.getUniformLocation(prog, 'u_similarity'),
-        uSmooth: gl.getUniformLocation(prog, 'u_smoothness'),
-        uSpill: gl.getUniformLocation(prog, 'u_spill'),
-        uMirror: gl.getUniformLocation(prog, 'u_mirrorCam'),
-        uCamZoom: gl.getUniformLocation(prog, 'u_camZoom'),
-        uBgZoom: gl.getUniformLocation(prog, 'u_bgZoom'),
-        uBgOffsetY: gl.getUniformLocation(prog, 'u_bgOffsetY'),
-        uCamUvScale: gl.getUniformLocation(prog, 'u_camUvScale'),
-        uBgUvScale: gl.getUniformLocation(prog, 'u_bgUvScale')
-      };
+    function makeTexture(unit) {
+      const tex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      return tex;
     }
+
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    const camTex = makeTexture(0);
+    const bgTex = makeTexture(1);
+
+    gl.uniform1i(gl.getUniformLocation(prog, 'u_cam'), 0);
+    gl.uniform1i(gl.getUniformLocation(prog, 'u_bg'), 1);
+
+    chromaEngine = {
+      prog, camTex, bgTex,
+      uKeyHsv: gl.getUniformLocation(prog, 'u_keyHsv'),
+      uSim: gl.getUniformLocation(prog, 'u_similarity'),
+      uSmooth: gl.getUniformLocation(prog, 'u_smoothness'),
+      uSpill: gl.getUniformLocation(prog, 'u_spill'),
+      uMirror: gl.getUniformLocation(prog, 'u_mirrorCam'),
+      uCamZoom: gl.getUniformLocation(prog, 'u_camZoom'),
+      uBgZoom: gl.getUniformLocation(prog, 'u_bgZoom'),
+      uBgOffsetY: gl.getUniformLocation(prog, 'u_bgOffsetY'),
+      uCamUvScale: gl.getUniformLocation(prog, 'u_camUvScale'),
+      uBgUvScale: gl.getUniformLocation(prog, 'u_bgUvScale'),
+      uCamTexel: gl.getUniformLocation(prog, 'u_camTexel')
+    };
+    studioBgDirty = true;
+    gl.viewport(0, 0, chromaCanvas.width, chromaCanvas.height);
   }
+
+  initWebGL();
+
+  chromaCanvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    chromaEngine = null;
+  });
+  chromaCanvas.addEventListener('webglcontextrestored', () => {
+    initWebGL();
+  });
 
   function hexToHsvNorm(hex) {
     const hStr = hex.replace('#', '');
@@ -1022,7 +1069,9 @@ Aperte REC para gravar com rolagem suave!</div>
   }
 
   function renderChromaSlot(dw, dh, mirrorCam, zoom) {
-    if (!chromaEngine || !camVideo.videoWidth || !camVideo.videoHeight) return false;
+    if (!chromaEngine || !gl || gl.isContextLost()) return false;
+    if (camVideo.readyState < 2 || !camVideo.videoWidth || !camVideo.videoHeight) return false;
+
     const targetW = Math.max(2, Math.round(dw));
     const targetH = Math.max(2, Math.round(dh));
     if (chromaCanvas.width !== targetW || chromaCanvas.height !== targetH) {
@@ -1031,11 +1080,13 @@ Aperte REC para gravar com rolagem suave!</div>
       gl.viewport(0, 0, targetW, targetH);
     }
 
-    if (camVideo.currentTime !== lastCamTime) {
-      lastCamTime = camVideo.currentTime;
+    // Always upload live camera frame at 30 FPS (avoids currentTime stall bug on Android MediaStreams)
+    try {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, chromaEngine.camTex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, camVideo);
+    } catch (e) {
+      return false;
     }
 
     if (studioBgDirty && bgProcessedCanvas.width) {
@@ -1061,12 +1112,13 @@ Aperte REC para gravar com rolagem suave!</div>
     gl.uniform1f(chromaEngine.uBgOffsetY, state.chromaBgY);
     gl.uniform2f(chromaEngine.uCamUvScale, camUvScale[0], camUvScale[1]);
     gl.uniform2f(chromaEngine.uBgUvScale, bgUvScale[0], bgUvScale[1]);
+    gl.uniform2f(chromaEngine.uCamTexel, 1.25 / camVideo.videoWidth, 1.25 / camVideo.videoHeight);
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     return true;
   }
 
-  // Load saved settings with clean migration to v2.7
+  // Load saved settings with clean migration to v2.8 (resets broken v2.7 bgY/bgZoom offset)
   try {
     const saved = JSON.parse(localStorage.getItem('estudioPro_v2') || '{}');
     if (saved.script) {
@@ -1082,10 +1134,10 @@ Aperte REC para gravar com rolagem suave!</div>
       prompter.style.height = saved.pBox.height;
       prompter.style.transform = 'none';
     }
-    if (saved.v === 27) {
+    if (saved.v === 28) {
       Object.assign(state, saved);
     } else {
-      // Preserve user layout/teleprompter/banner preferences while upgrading chroma defaults
+      // Preserve user's calibrated green color, speed, aspect, layout, banner, etc.
       if (saved.aspect) state.aspect = saved.aspect;
       if (saved.quality) state.quality = saved.quality;
       if (saved.speed && saved.speed <= 60) state.speed = saved.speed;
@@ -1099,6 +1151,10 @@ Aperte REC para gravar com rolagem suave!</div>
       if (saved.bannerStyle) state.bannerStyle = saved.bannerStyle;
       if (saved.bannerPos) state.bannerPos = saved.bannerPos;
       if (typeof saved.chromaOn === 'boolean') state.chromaOn = saved.chromaOn;
+      if (saved.v === 27 && saved.chromaColor) state.chromaColor = saved.chromaColor;
+      if (saved.v === 27 && typeof saved.chromaSim === 'number') state.chromaSim = saved.chromaSim;
+      if (saved.v === 27 && typeof saved.chromaSpill === 'number') state.chromaSpill = saved.chromaSpill;
+      // Intentionally keep new v2.8 defaults for chromaBgZoom (1.08), chromaBgY (0.00), chromaSmooth (0.18)
     }
   } catch (e) {}
 
@@ -1118,7 +1174,7 @@ Aperte REC para gravar com rolagem suave!</div>
       const rect = prompter.getBoundingClientRect();
       localStorage.setItem('estudioPro_v2', JSON.stringify({
         ...state,
-        v: 27,
+        v: 28,
         script: document.getElementById('scriptInput').value,
         pBox: { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' }
       }));
@@ -1180,13 +1236,14 @@ Aperte REC para gravar com rolagem suave!</div>
     document.getElementById('chromaBgZoom').value = state.chromaBgZoom;
     document.getElementById('bgZoomVal').textContent = Math.round(state.chromaBgZoom * 100) + '%';
     document.getElementById('chromaBgY').value = state.chromaBgY;
-    document.getElementById('bgYVal').textContent = Math.round(state.chromaBgY * 100) + '%';
+    const bgYPct = Math.round(state.chromaBgY * 100);
+    document.getElementById('bgYVal').textContent = (bgYPct > 0 ? '+' : '') + bgYPct + '%';
     updatePrompterPadding();
   }
   applyUI();
 
   // =========================================================
-  // Reliable Camera + Audio Init
+  // Reliable Camera + Audio Init + Auto-Freeze Watchdog
   // =========================================================
   function showCamBanner(msg) {
     document.getElementById('camBannerMsg').textContent = msg;
@@ -1196,13 +1253,28 @@ Aperte REC para gravar com rolagem suave!</div>
     document.getElementById('camBanner').classList.remove('show');
   }
 
-  async function initCamera() {
+  function startFrameTracker() {
+    if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
+      const onFrame = () => {
+        camFrameSeq++;
+        if (camStream) camVideo.requestVideoFrameCallback(onFrame);
+      };
+      camVideo.requestVideoFrameCallback(onFrame);
+    }
+  }
+
+  async function initCamera(isAutoRecover = false) {
     if (camBusy) return;
     camBusy = true;
+    clearTimeout(muteRecoverTimer);
     hideCamBanner();
 
     if (camStream) {
-      camStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+      camStream.getTracks().forEach(t => {
+        t.onended = null;
+        t.onmute = null;
+        try { t.stop(); } catch (e) {}
+      });
       camStream = null;
       camVideo.srcObject = null;
       await new Promise(r => setTimeout(r, 260));
@@ -1250,6 +1322,27 @@ Aperte REC para gravar com rolagem suave!</div>
       return;
     }
 
+    // Watch for Android OS silently dropping or muting the camera track
+    const vTrack = camStream.getVideoTracks()[0];
+    if (vTrack) {
+      vTrack.onended = () => {
+        if (!document.hidden && !camBusy) {
+          setTimeout(() => initCamera(true), 350);
+        }
+      };
+      vTrack.onmute = () => {
+        clearTimeout(muteRecoverTimer);
+        muteRecoverTimer = setTimeout(() => {
+          if (!document.hidden && !camBusy && vTrack.muted) {
+            initCamera(true);
+          }
+        }, 1800);
+      };
+      vTrack.onunmute = () => {
+        clearTimeout(muteRecoverTimer);
+      };
+    }
+
     camVideo.srcObject = camStream;
     camVideo.muted = true;
     try {
@@ -1260,14 +1353,54 @@ Aperte REC para gravar com rolagem suave!</div>
 
     try { setupAudio(); } catch (e) {}
 
-    lastCamTime = -1;
-    camBusy = false;
+    camOpenedAt = Date.now();
+    staleChecks = 0;
+    lastWatchdogSeq = camFrameSeq;
+    lastDecodedCount = camVideo.getVideoPlaybackQuality ? camVideo.getVideoPlaybackQuality().totalVideoFrames : -1;
+    startFrameTracker();
 
-    // Auto-calibrate green once camera stabilizes if Chroma Key is already enabled
-    if (state.chromaOn) {
+    camBusy = false;
+    if (isAutoRecover) {
+      showToast('🔄 Câmera descongelada automaticamente');
+    } else if (state.chromaOn) {
       setTimeout(() => autoDetectGreen(true), 600);
     }
   }
+
+  // Watchdog: every 2 seconds checks if camera frames actually advanced; auto-recovers without needing camera flip!
+  setInterval(() => {
+    if (document.hidden || camBusy || isRecording) return;
+    if (!camStream) return;
+    if (Date.now() - camOpenedAt < 3000) return;
+
+    const vTrack = camStream.getVideoTracks()[0];
+    if (!vTrack || vTrack.readyState !== 'live') {
+      initCamera(true);
+      return;
+    }
+
+    if (camVideo.paused) {
+      camVideo.play().catch(() => {});
+    }
+
+    const decodedNow = camVideo.getVideoPlaybackQuality ? camVideo.getVideoPlaybackQuality().totalVideoFrames : -1;
+    const seqAdvanced = camFrameSeq !== lastWatchdogSeq;
+    const decodedAdvanced = decodedNow >= 0 && decodedNow !== lastDecodedCount;
+
+    if (seqAdvanced || decodedAdvanced) {
+      lastWatchdogSeq = camFrameSeq;
+      lastDecodedCount = decodedNow;
+      staleChecks = 0;
+    } else {
+      staleChecks++;
+      if (staleChecks === 1) {
+        camVideo.play().catch(() => {});
+      } else if (staleChecks >= 2) {
+        staleChecks = 0;
+        initCamera(true);
+      }
+    }
+  }, 2000);
 
   function setupAudio() {
     if (!audioCtx) {
@@ -1295,21 +1428,33 @@ Aperte REC para gravar com rolagem suave!</div>
     }
   }
 
+  function ensureCameraAlive() {
+    if (camBusy) return;
+    const tracksDead = !camStream || camStream.getVideoTracks().every(t => t.readyState !== 'live');
+    if (tracksDead) {
+      initCamera(true);
+    } else if (camVideo.paused) {
+      camVideo.play().then(hideCamBanner).catch(() => initCamera(true));
+    }
+  }
+
   document.addEventListener('pointerdown', () => {
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
     if (camStream && camVideo.paused) camVideo.play().then(hideCamBanner).catch(() => {});
   }, { passive: true });
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) {
-      const tracksDead = !camStream || camStream.getVideoTracks().every(t => t.readyState !== 'live');
-      if (tracksDead) initCamera();
-      else if (camVideo.paused) camVideo.play().catch(() => {});
-    }
+    if (!document.hidden) setTimeout(ensureCameraAlive, 300);
+  });
+  window.addEventListener('focus', () => {
+    setTimeout(ensureCameraAlive, 350);
+  });
+  window.addEventListener('pageshow', () => {
+    setTimeout(ensureCameraAlive, 350);
   });
 
-  document.getElementById('btnRetryCam').onclick = () => initCamera();
-  document.getElementById('btnReconnectCam').onclick = () => { closeDrawers(); initCamera(); };
+  document.getElementById('btnRetryCam').onclick = () => initCamera(false);
+  document.getElementById('btnReconnectCam').onclick = () => { closeDrawers(); initCamera(false); };
 
   // Drawing Helpers
   function drawCover(src, dx, dy, dw, dh, mirror = false, zoom = 1, offsetY = 0) {
@@ -1559,9 +1704,12 @@ Aperte REC para gravar com rolagem suave!</div>
   // Chroma Drawer Controls
   document.getElementById('chkChromaOn').onchange = (e) => {
     if (e.target.checked && !chromaEngine) {
-      showCamBanner('WebGL indisponível neste dispositivo para Chroma Key.');
-      e.target.checked = false;
-      return;
+      initWebGL();
+      if (!chromaEngine) {
+        showCamBanner('WebGL indisponível neste dispositivo para Chroma Key.');
+        e.target.checked = false;
+        return;
+      }
     }
     state.chromaOn = e.target.checked;
     if (state.chromaOn) {
@@ -1584,6 +1732,7 @@ Aperte REC para gravar com rolagem suave!</div>
         autoDetectGreen(true);
         applyUI(); saveState();
       }
+      setTimeout(ensureCameraAlive, 300);
     };
     img.src = URL.createObjectURL(file);
   };
@@ -1602,15 +1751,15 @@ Aperte REC para gravar com rolagem suave!</div>
   };
 
   document.getElementById('presetBright').onclick = () => {
-    state.chromaSim = 0.28; state.chromaSmooth = 0.10; state.chromaSpill = 0.55;
+    state.chromaSim = 0.28; state.chromaSmooth = 0.14; state.chromaSpill = 0.55;
     applyUI(); saveState();
   };
   document.getElementById('presetBalanced').onclick = () => {
-    state.chromaSim = 0.36; state.chromaSmooth = 0.14; state.chromaSpill = 0.70;
+    state.chromaSim = 0.34; state.chromaSmooth = 0.18; state.chromaSpill = 0.70;
     applyUI(); saveState();
   };
   document.getElementById('presetShadow').onclick = () => {
-    state.chromaSim = 0.52; state.chromaSmooth = 0.18; state.chromaSpill = 0.85;
+    state.chromaSim = 0.48; state.chromaSmooth = 0.22; state.chromaSpill = 0.85;
     applyUI(); saveState();
   };
 
@@ -1626,7 +1775,7 @@ Aperte REC para gravar com rolagem suave!</div>
   document.getElementById('qualitySelect').onchange = (e) => {
     if (isRecording) return;
     state.quality = e.target.value;
-    applyAspect(); saveState(); initCamera();
+    applyAspect(); saveState(); initCamera(false);
   };
 
   // Recording Logic
@@ -1720,7 +1869,7 @@ Aperte REC para gravar com rolagem suave!</div>
   };
   document.getElementById('btnFlip').onclick = () => {
     facingMode = facingMode === 'user' ? 'environment' : 'user';
-    initCamera();
+    initCamera(false);
   };
   document.getElementById('btnClean').onclick = () => document.body.classList.toggle('clean-ui');
   document.getElementById('btnFullscreen').onclick = () => {
@@ -1779,6 +1928,7 @@ Aperte REC para gravar com rolagem suave!</div>
       };
       img.src = URL.createObjectURL(file);
     });
+    setTimeout(ensureCameraAlive, 300);
   };
   document.getElementById('vidInput').onchange = (e) => {
     const f = e.target.files[0]; if (!f) return;
@@ -1787,6 +1937,7 @@ Aperte REC para gravar com rolagem suave!</div>
     hasReactVideo = true;
     document.getElementById('reactControls').style.display = 'block';
     if (layout === 'full') document.querySelector('[data-layout="pip"]').click();
+    setTimeout(ensureCameraAlive, 300);
   };
   document.getElementById('btnClearMedia').onclick = () => {
     images = []; imgA = null; imgB = null; hasReactVideo = false;
@@ -1889,7 +2040,7 @@ Aperte REC para gravar com rolagem suave!</div>
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
-  initCamera();
+  initCamera(false);
   requestAnimationFrame(renderLoop);
 })();
 </script>
