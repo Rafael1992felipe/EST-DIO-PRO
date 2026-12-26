@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Estúdio Pro" />
   <link rel="manifest" href="manifest.json" />
-  <title>Estúdio Pro v2.9 — Estúdio Virtual, Teleprompter & Editor de Prints</title>
+  <title>Estúdio Pro v3.0 — Estúdio Virtual, Voz, Corte & Prints</title>
   <style>
     :root {
       --bg: #09090b;
@@ -440,6 +440,53 @@
       .ed-canvas-wrap { flex: 1; height: auto; max-height: none; min-height: 0; }
       .ed-list-panel { width: 48%; }
     }
+
+    /* 4 Saved Studio Slots Grid (v3.0) */
+    .studio-slots {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px;
+    }
+    .slot-btn {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+      color: #e2e8f0; border-radius: 10px; padding: 8px 9px;
+      font-size: 11px; font-weight: 700; cursor: pointer; text-align: left;
+    }
+    .slot-btn.active {
+      border-color: var(--green); background: rgba(34, 197, 94, 0.22); color: #fff;
+    }
+    .slot-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: #475569; flex-shrink: 0;
+    }
+    .slot-btn.has-img .slot-dot { background: var(--green); box-shadow: 0 0 6px var(--green); }
+
+    /* Editor Trim & Audio/Music Controls (v3.0) */
+    .ed-trim-cut {
+      position: absolute; top: 0; bottom: 0;
+      background: rgba(239, 68, 68, 0.42); pointer-events: none; z-index: 2;
+    }
+    .ed-trim-edge {
+      position: absolute; top: 0; bottom: 0; width: 2px;
+      background: #22c55e; pointer-events: none; z-index: 4;
+    }
+    .ed-marker-bar { z-index: 3; }
+    .ed-trim-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 5px;
+      flex-wrap: wrap; padding-top: 2px; border-top: 1px solid rgba(255,255,255,0.07);
+    }
+    .ed-trim-info {
+      font-size: 11px; font-weight: 700; color: #86efac; font-variant-numeric: tabular-nums;
+    }
+    .ed-audio-card {
+      background: #14141b; border: 1px solid var(--border); border-radius: 12px;
+      padding: 8px 10px; display: flex; flex-direction: column; gap: 7px;
+    }
+    .ed-audio-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+    }
+    .ed-music-name {
+      font-size: 11px; color: #cbd5e1; max-width: 150px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
   </style>
 </head>
 <body>
@@ -450,6 +497,7 @@
   <video id="camVideo" class="hidden-media" playsinline autoplay muted></video>
   <video id="reactVideo" class="hidden-media" playsinline loop crossorigin="anonymous"></video>
   <video id="edVideo" class="hidden-media" playsinline preload="auto"></video>
+  <audio id="edMusicAudio" class="hidden-media" loop preload="auto"></audio>
 
   <!-- Non-blocking Camera Status Banner -->
   <div id="camBanner">
@@ -533,7 +581,7 @@ Aperte REC para gravar com rolagem suave!</div>
   <!-- Drawer: Estúdio Virtual (Chroma Key HSV GPU v2.8) -->
   <div class="drawer" id="drawerChroma">
     <div class="drawer-head">
-      <span>🟢 Estúdio Virtual (v2.9 Anti-Freeze)</span>
+      <span>🟢 Estúdio Virtual (v3.0 Definitivo)</span>
       <button class="btn" onclick="closeDrawers()">Fechar</button>
     </div>
 
@@ -546,15 +594,29 @@ Aperte REC para gravar com rolagem suave!</div>
     </div>
 
     <div class="field">
-      <label>Imagem do Estúdio Virtual (fica salva no aparelho)</label>
+      <label>Cenários Salvos (troque canal e formato em 1 toque)</label>
+      <div class="studio-slots" id="studioSlotsGrid">
+        <button class="slot-btn" data-slot="legado_916"><span>🎬 Legado 9:16</span><span class="slot-dot"></span></button>
+        <button class="slot-btn" data-slot="legado_169"><span>🎬 Legado 16:9</span><span class="slot-dot"></span></button>
+        <button class="slot-btn" data-slot="cristo_916"><span>✝️ Cristo 9:16</span><span class="slot-dot"></span></button>
+        <button class="slot-btn" data-slot="cristo_169"><span>✝️ Cristo 16:9</span><span class="slot-dot"></span></button>
+      </div>
       <div class="row">
         <label class="btn green" style="margin:0;cursor:pointer">
-          + Escolher Foto do Estúdio
+          <span id="studioUploadLabel">+ Foto p/ Legado 9:16</span>
           <input type="file" id="studioBgInput" accept="image/*" style="display:none" />
         </label>
-        <button class="btn" id="btnResetStudioBg">Usar Fundo Padrão</button>
+        <button class="btn" id="btnResetStudioBg">Limpar Slot</button>
       </div>
       <img id="studioBgPreview" class="studio-preview" alt="Prévia do Estúdio Virtual" />
+    </div>
+
+    <div class="switch-card" id="voiceSwitchCard">
+      <div>
+        <div style="font-weight:800;font-size:13px">🎙️ Voz de Estúdio ao Vivo</div>
+        <div style="font-size:11px;color:#94a3b8">Corte de ruído grave (80 Hz) + compressor vocal na gravação</div>
+      </div>
+      <input type="checkbox" id="chkVoiceEnhance" checked style="width:22px;height:22px;accent-color:#22c55e;cursor:pointer" />
     </div>
 
     <div class="field">
@@ -772,7 +834,7 @@ Aperte REC para gravar com rolagem suave!</div>
           </div>
           <div class="ed-controls-row">
             <div class="row" style="gap:5px">
-              <button class="btn" id="btnEdStart" style="padding:6px 8px" title="Ir ao início">⏮</button>
+              <button class="btn" id="btnEdStart" style="padding:6px 8px" title="Ir ao início do corte">⏮</button>
               <button class="btn" id="btnEdBack5" style="padding:6px 8px">-5s</button>
               <button class="btn primary" id="btnEdPlay" style="padding:6px 12px">▶</button>
               <button class="btn" id="btnEdFwd5" style="padding:6px 8px">+5s</button>
@@ -783,10 +845,40 @@ Aperte REC para gravar com rolagem suave!</div>
               <input type="file" id="edAddPrintInput" accept="image/*" multiple style="display:none" />
             </label>
           </div>
+          <div class="ed-trim-row">
+            <div class="row" style="gap:4px">
+              <button class="ed-step-btn" id="btnEdSetIn" title="Cortar tudo antes da agulha">✂️ Início</button>
+              <button class="ed-step-btn" id="btnEdSetOut" title="Cortar tudo depois da agulha">Fim ✂️</button>
+              <button class="ed-step-btn" id="btnEdResetTrim" title="Remover corte de pontas">↺</button>
+            </div>
+            <span class="ed-trim-info" id="edTrimLabel">Corte: 00:00 → 00:00</span>
+          </div>
         </div>
       </div>
 
       <div class="ed-list-panel">
+        <div class="ed-audio-card">
+          <div class="ed-audio-row">
+            <label style="font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:6px;color:#e2e8f0;cursor:pointer">
+              <input type="checkbox" id="chkEdVoice" style="width:16px;height:16px;accent-color:#22c55e" />
+              🎙️ Voz de Estúdio (p/ vídeos sem filtro)
+            </label>
+          </div>
+          <div class="ed-audio-row">
+            <div class="row" style="gap:6px">
+              <label class="btn" style="margin:0;cursor:pointer;padding:5px 9px;font-size:11px">
+                🎵 Trilha de Fundo
+                <input type="file" id="edMusicInput" accept="audio/*" style="display:none" />
+              </label>
+              <button class="ed-step-btn" id="btnEdClearMusic" style="display:none;color:#fca5a5" title="Remover trilha">✕</button>
+              <span class="ed-music-name" id="edMusicName">Sem trilha</span>
+            </div>
+            <div class="row" style="gap:6px;min-width:120px;flex:1;justify-content:flex-end">
+              <span style="font-size:11px;color:#94a3b8;font-weight:700" id="edMusicVolVal">12%</span>
+              <input type="range" id="edMusicVol" min="0" max="0.40" step="0.01" value="0.12" style="width:92px" />
+            </div>
+          </div>
+        </div>
         <div class="ed-list-head">
           <span id="edCountLabel">Prints na linha do tempo (0)</span>
           <div class="row" style="gap:6px">
@@ -845,7 +937,7 @@ Aperte REC para gravar com rolagem suave!</div>
   let muteRecoverTimer = null;
 
   // Audio Mixer
-  let audioCtx, audioDest, micSource, reactSource, reactGain, analyser, vuData;
+  let audioCtx, audioDest, micSource, micDryGain, micWetGain, reactSource, reactGain, analyser, vuData;
 
   // Recording state
   let recorder = null, chunks = [], isRecording = false, isPaused = false;
@@ -863,7 +955,7 @@ Aperte REC para gravar com rolagem suave!</div>
   const prompterText = document.getElementById('prompterText');
 
   const state = {
-    v: 29,
+    v: 30,
     aspect: '9:16',
     quality: '720',
     speed: 10,
@@ -879,7 +971,9 @@ Aperte REC para gravar com rolagem suave!</div>
     bannerText: 'URGENTE: VEJA O QUE ESTÁ ACONTECENDO EM BRASÍLIA',
     bannerStyle: 'plantao',
     bannerPos: 'mid',
-    // HSV Chroma Key v2.8 defaults: top-anchored zoom preserves sign while cropping floor
+    // Studio & Audio v3.0
+    voiceEnhance: true,
+    studioSlot: 'legado_916',
     chromaOn: false,
     chromaColor: '#6e8711',
     chromaSim: 0.34,
@@ -911,29 +1005,41 @@ Aperte REC para gravar com rolagem suave!</div>
       req.onerror = () => reject(req.error);
     });
   }
-  async function saveStudioBgBlob(blob) {
+  const STUDIO_SLOTS = [
+    { id: 'legado_916', label: 'Legado 9:16', channel: 'legado', aspect: '9:16' },
+    { id: 'legado_169', label: 'Legado 16:9', channel: 'legado', aspect: '16:9' },
+    { id: 'cristo_916', label: 'Cristo 9:16', channel: 'cristo', aspect: '9:16' },
+    { id: 'cristo_169', label: 'Cristo 16:9', channel: 'cristo', aspect: '16:9' }
+  ];
+  const studioSlotImages = {}; // slotId -> HTMLImageElement
+
+  function getSlotMeta(slotId) {
+    return STUDIO_SLOTS.find(s => s.id === slotId) || STUDIO_SLOTS[0];
+  }
+
+  async function saveStudioSlotBlob(slotId, blob) {
     try {
       const db = await openAssetsDB();
       const tx = db.transaction(DB_STORE, 'readwrite');
-      tx.objectStore(DB_STORE).put(blob, 'bgImage');
+      tx.objectStore(DB_STORE).put(blob, 'slot_' + slotId);
     } catch (e) {}
   }
-  async function loadStudioBgBlob() {
+  async function loadStudioKeyBlob(key) {
     try {
       const db = await openAssetsDB();
       return await new Promise((res) => {
         const tx = db.transaction(DB_STORE, 'readonly');
-        const req = tx.objectStore(DB_STORE).get('bgImage');
+        const req = tx.objectStore(DB_STORE).get(key);
         req.onsuccess = () => res(req.result || null);
         req.onerror = () => res(null);
       });
     } catch (e) { return null; }
   }
-  async function clearStudioBgBlob() {
+  async function clearStudioSlotBlob(slotId) {
     try {
       const db = await openAssetsDB();
       const tx = db.transaction(DB_STORE, 'readwrite');
-      tx.objectStore(DB_STORE).delete('bgImage');
+      tx.objectStore(DB_STORE).delete('slot_' + slotId);
     } catch (e) {}
   }
 
@@ -1359,9 +1465,11 @@ Aperte REC para gravar com rolagem suave!</div>
       prompter.style.height = saved.pBox.height;
       prompter.style.transform = 'none';
     }
-    if (saved.v === 29 || saved.v === 28) {
+    if (saved.v === 30 || saved.v === 29 || saved.v === 28) {
       Object.assign(state, saved);
-      state.v = 29;
+      if (typeof state.voiceEnhance !== 'boolean') state.voiceEnhance = true;
+      if (!state.studioSlot) state.studioSlot = state.aspect === '16:9' ? 'legado_169' : 'legado_916';
+      state.v = 30;
     } else {
       // Preserve user's calibrated green color, speed, aspect, layout, banner, etc.
       if (saved.aspect) state.aspect = saved.aspect;
@@ -1384,23 +1492,64 @@ Aperte REC para gravar com rolagem suave!</div>
     }
   } catch (e) {}
 
-  loadStudioBgBlob().then((blob) => {
-    if (!blob) return;
-    const img = new Image();
-    img.onload = () => {
-      studioBgSource = img;
-      setStudioPreviewFromSource(img);
-      rebuildProcessedBg();
-    };
-    img.src = URL.createObjectURL(blob);
-  });
+  function updateStudioSlotButtonsUI() {
+    const meta = getSlotMeta(state.studioSlot);
+    const lbl = document.getElementById('studioUploadLabel');
+    if (lbl) lbl.textContent = `+ Foto p/ ${meta.label}`;
+    document.querySelectorAll('#studioSlotsGrid .slot-btn').forEach(btn => {
+      const sid = btn.dataset.slot;
+      btn.classList.toggle('active', sid === state.studioSlot);
+      btn.classList.toggle('has-img', !!studioSlotImages[sid]);
+    });
+  }
+
+  function applyActiveStudioSlot(syncAspect = false) {
+    const meta = getSlotMeta(state.studioSlot);
+    if (syncAspect && !isRecording && state.aspect !== meta.aspect) {
+      state.aspect = meta.aspect;
+      applyAspect();
+    }
+    const savedImg = studioSlotImages[state.studioSlot];
+    studioBgSource = savedImg || createDefaultStudioCanvas();
+    setStudioPreviewFromSource(studioBgSource);
+    rebuildProcessedBg();
+    updateStudioSlotButtonsUI();
+  }
+
+  (async function restoreAllStudioSlots() {
+    for (const s of STUDIO_SLOTS) {
+      const blob = await loadStudioKeyBlob('slot_' + s.id);
+      if (blob) {
+        await new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => { studioSlotImages[s.id] = img; resolve(); };
+          img.onerror = () => resolve();
+          img.src = URL.createObjectURL(blob);
+        });
+      }
+    }
+    // Migrate legacy single bgImage into active slot if empty
+    if (!studioSlotImages[state.studioSlot]) {
+      const legacyBlob = await loadStudioKeyBlob('bgImage');
+      if (legacyBlob) {
+        await saveStudioSlotBlob(state.studioSlot, legacyBlob);
+        await new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => { studioSlotImages[state.studioSlot] = img; resolve(); };
+          img.onerror = () => resolve();
+          img.src = URL.createObjectURL(legacyBlob);
+        });
+      }
+    }
+    applyActiveStudioSlot(false);
+  })();
 
   function saveState() {
     try {
       const rect = prompter.getBoundingClientRect();
       localStorage.setItem('estudioPro_v2', JSON.stringify({
         ...state,
-        v: 29,
+        v: 30,
         script: document.getElementById('scriptInput').value,
         pBox: { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' }
       }));
@@ -1464,6 +1613,9 @@ Aperte REC para gravar com rolagem suave!</div>
     document.getElementById('chromaBgY').value = state.chromaBgY;
     const bgYPct = Math.round(state.chromaBgY * 100);
     document.getElementById('bgYVal').textContent = (bgYPct > 0 ? '+' : '') + bgYPct + '%';
+    document.getElementById('chkVoiceEnhance').checked = !!state.voiceEnhance;
+    document.getElementById('voiceSwitchCard').classList.toggle('on', !!state.voiceEnhance);
+    updateStudioSlotButtonsUI();
     updatePrompterPadding();
   }
   applyUI();
@@ -1628,6 +1780,12 @@ Aperte REC para gravar com rolagem suave!</div>
     }
   }, 2000);
 
+  function updateLiveVoiceChain() {
+    if (!micDryGain || !micWetGain) return;
+    micWetGain.gain.value = state.voiceEnhance ? 1.0 : 0.0;
+    micDryGain.gain.value = state.voiceEnhance ? 0.0 : 1.0;
+  }
+
   function setupAudio() {
     if (!audioCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -1637,12 +1795,31 @@ Aperte REC para gravar com rolagem suave!</div>
       analyser = audioCtx.createAnalyser();
       analyser.fftSize = 128;
       vuData = new Uint8Array(analyser.frequencyBinCount);
+
+      // Build studio voice chain (80Hz highpass -> gentle vocal clarity -> broadcast compressor -> makeup)
+      micDryGain = audioCtx.createGain();
+      micWetGain = audioCtx.createGain();
+      const hp = audioCtx.createBiquadFilter();
+      hp.type = 'highpass'; hp.frequency.value = 80; hp.Q.value = 0.707;
+      const pres = audioCtx.createBiquadFilter();
+      pres.type = 'peaking'; pres.frequency.value = 3200; pres.Q.value = 1.0; pres.gain.value = 2.2;
+      const comp = audioCtx.createDynamicsCompressor();
+      comp.threshold.value = -20; comp.knee.value = 18; comp.ratio.value = 3.2;
+      comp.attack.value = 0.008; comp.release.value = 0.18;
+      const makeup = audioCtx.createGain();
+      makeup.gain.value = 1.22;
+
+      hp.connect(pres); pres.connect(comp); comp.connect(makeup); makeup.connect(micWetGain);
+      micDryGain.connect(analyser); micDryGain.connect(audioDest);
+      micWetGain.connect(analyser); micWetGain.connect(audioDest);
+      audioCtx._micHp = hp;
+      updateLiveVoiceChain();
     }
     if (micSource) try { micSource.disconnect(); } catch (e) {}
     if (camStream && camStream.getAudioTracks().length) {
       micSource = audioCtx.createMediaStreamSource(camStream);
-      micSource.connect(analyser);
-      micSource.connect(audioDest);
+      micSource.connect(micDryGain);
+      if (audioCtx._micHp) micSource.connect(audioCtx._micHp);
     }
     if (!reactSource) {
       reactSource = audioCtx.createMediaElementSource(reactVideo);
@@ -1953,30 +2130,50 @@ Aperte REC para gravar com rolagem suave!</div>
     applyUI(); saveState();
   };
 
+  document.querySelectorAll('#studioSlotsGrid .slot-btn').forEach(btn => {
+    btn.onclick = () => {
+      const sid = btn.dataset.slot;
+      state.studioSlot = sid;
+      applyActiveStudioSlot(true);
+      saveState();
+      const meta = getSlotMeta(sid);
+      showToast(studioSlotImages[sid] ? `🎬 Cenário: ${meta.label}` : `📂 Slot ${meta.label} vazio — escolha uma foto`);
+    };
+  });
+
+  document.getElementById('chkVoiceEnhance').onchange = (e) => {
+    state.voiceEnhance = e.target.checked;
+    updateLiveVoiceChain();
+    applyUI(); saveState();
+    showToast(state.voiceEnhance ? '🎙️ Voz de Estúdio ATIVA' : '🎙️ Microfone padrão (sem filtro)');
+  };
+
   document.getElementById('studioBgInput').onchange = (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    const targetSlot = state.studioSlot;
     const img = new Image();
     img.onload = () => {
-      studioBgSource = img;
-      setStudioPreviewFromSource(img);
-      rebuildProcessedBg();
-      saveStudioBgBlob(file);
+      studioSlotImages[targetSlot] = img;
+      saveStudioSlotBlob(targetSlot, file);
+      applyActiveStudioSlot(true);
       if (!state.chromaOn && chromaEngine) {
         state.chromaOn = true;
         autoDetectGreen(true);
-        applyUI(); saveState();
       }
+      applyUI(); saveState();
+      showToast(`✅ Salvo em ${getSlotMeta(targetSlot).label}`);
       setTimeout(ensureCameraAlive, 300);
     };
     img.src = URL.createObjectURL(file);
+    e.target.value = '';
   };
 
   document.getElementById('btnResetStudioBg').onclick = () => {
-    studioBgSource = createDefaultStudioCanvas();
-    setStudioPreviewFromSource(studioBgSource);
-    rebuildProcessedBg();
-    clearStudioBgBlob();
+    delete studioSlotImages[state.studioSlot];
+    clearStudioSlotBlob(state.studioSlot);
+    applyActiveStudioSlot(false);
+    showToast(`Slot ${getSlotMeta(state.studioSlot).label} limpo`);
   };
 
   document.getElementById('chromaColorInput').oninput = (e) => {
@@ -2098,6 +2295,13 @@ Aperte REC para gravar com rolagem suave!</div>
   document.getElementById('btnAspect').onclick = () => {
     if (isRecording) return;
     state.aspect = state.aspect === '9:16' ? '16:9' : '9:16';
+    // Automatically match the active channel's saved background for the new orientation
+    const curMeta = getSlotMeta(state.studioSlot);
+    const matchSlot = STUDIO_SLOTS.find(s => s.channel === curMeta.channel && s.aspect === state.aspect);
+    if (matchSlot) {
+      state.studioSlot = matchSlot.id;
+      applyActiveStudioSlot(false);
+    }
     applyAspect(); saveState();
   };
   document.getElementById('btnCountdown').onclick = (e) => {
@@ -2283,20 +2487,24 @@ Aperte REC para gravar com rolagem suave!</div>
 
 
   // =========================================================
-  // Post-Recording Print Overlay Editor Engine (v2.9)
+  // Post-Recording Editor Engine v3.0 (Prints + Trim + Voice + Music)
   // =========================================================
   const edOverlay = document.getElementById('editorOverlay');
   const edVideo = document.getElementById('edVideo');
+  const edMusicAudio = document.getElementById('edMusicAudio');
   const edCanvas = document.getElementById('edCanvas');
   const edCtx = edCanvas.getContext('2d', { alpha: false });
   const edScrub = document.getElementById('edScrub');
   const edTimeLabel = document.getElementById('edTimeLabel');
+  const edTrimLabel = document.getElementById('edTrimLabel');
   const edListEl = document.getElementById('edList');
   const edMarkersEl = document.getElementById('edMarkers');
   const edEmptyMsg = document.getElementById('edEmptyMsg');
 
   let edLoaded = false;
   let edDuration = 0;
+  let edTrimStart = 0;
+  let edTrimEnd = 0;
   let edOverlays = []; // { id, img, name, start, duration, mode, scale }
   let edNextId = 1;
   let edRafId = null;
@@ -2306,9 +2514,20 @@ Aperte REC para gravar com rolagem suave!</div>
   let edWakeLock = null;
   let edVideoObjectUrl = null;
   let edLastExportUrl = null;
+  let edHasMusic = false;
+  let edMusicUrl = null;
+  let edMusicVol = 0.12;
+  let edVoiceEnhance = false;
 
-  // Dedicated AudioContext for Post-Production Video Preview + Clean Export Mixing
+  // Dedicated AudioContext for Editor Video Voice Chain + Background Music Mixing
   let edAudioCtx = null, edAudioSource = null, edAudioDest = null, edRecGain = null, edMonGain = null;
+  let edVoiceDryGain = null, edVoiceWetGain = null, edMusicSource = null, edMusicGain = null;
+
+  function updateEditorVoiceRouting() {
+    if (!edVoiceDryGain || !edVoiceWetGain) return;
+    edVoiceWetGain.gain.value = edVoiceEnhance ? 1.0 : 0.0;
+    edVoiceDryGain.gain.value = edVoiceEnhance ? 0.0 : 1.0;
+  }
 
   function ensureEditorAudio() {
     if (!edAudioCtx) {
@@ -2320,16 +2539,67 @@ Aperte REC para gravar com rolagem suave!</div>
       edRecGain.gain.value = 1.0;
       edMonGain = edAudioCtx.createGain();
       edMonGain.gain.value = 1.0;
+
+      // Voice bus (dry + optional 80Hz highpass/presence/compressor)
+      const voiceSum = edAudioCtx.createGain();
+      edVoiceDryGain = edAudioCtx.createGain();
+      edVoiceWetGain = edAudioCtx.createGain();
+      const hp = edAudioCtx.createBiquadFilter();
+      hp.type = 'highpass'; hp.frequency.value = 80; hp.Q.value = 0.707;
+      const pres = edAudioCtx.createBiquadFilter();
+      pres.type = 'peaking'; pres.frequency.value = 3200; pres.Q.value = 1.0; pres.gain.value = 2.2;
+      const comp = edAudioCtx.createDynamicsCompressor();
+      comp.threshold.value = -20; comp.knee.value = 18; comp.ratio.value = 3.2;
+      comp.attack.value = 0.008; comp.release.value = 0.18;
+      const makeup = edAudioCtx.createGain();
+      makeup.gain.value = 1.22;
+
       edAudioSource = edAudioCtx.createMediaElementSource(edVideo);
-      edAudioSource.connect(edRecGain);
+      edAudioSource.connect(edVoiceDryGain);
+      edVoiceDryGain.connect(voiceSum);
+      edAudioSource.connect(hp);
+      hp.connect(pres); pres.connect(comp); comp.connect(makeup); makeup.connect(edVoiceWetGain);
+      edVoiceWetGain.connect(voiceSum);
+
+      voiceSum.connect(edRecGain);
+      voiceSum.connect(edMonGain);
+
+      // Background Music bus
+      edMusicSource = edAudioCtx.createMediaElementSource(edMusicAudio);
+      edMusicGain = edAudioCtx.createGain();
+      edMusicGain.gain.value = edMusicVol;
+      edMusicSource.connect(edMusicGain);
+      edMusicGain.connect(edRecGain);
+      edMusicGain.connect(edMonGain);
+
       edRecGain.connect(edAudioDest);
-      edAudioSource.connect(edMonGain);
       edMonGain.connect(edAudioCtx.destination);
+      updateEditorVoiceRouting();
     }
     if (edAudioCtx.state === 'suspended') {
       edAudioCtx.resume().catch(() => {});
     }
     return true;
+  }
+
+  function syncMusicToVideo(playNow = false) {
+    if (!edHasMusic) return;
+    const rel = Math.max(0, (edVideo.currentTime || 0) - edTrimStart);
+    const mdur = edMusicAudio.duration;
+    if (isFinite(mdur) && mdur > 0.2) {
+      try { edMusicAudio.currentTime = rel % mdur; } catch (e) {}
+    } else {
+      try { edMusicAudio.currentTime = 0; } catch (e) {}
+    }
+    if (playNow) {
+      edMusicAudio.play().catch(() => {});
+    }
+  }
+
+  function pauseEditorPlayback() {
+    try { edVideo.pause(); } catch (e) {}
+    try { edMusicAudio.pause(); } catch (e) {}
+    document.getElementById('btnEdPlay').textContent = '▶';
   }
 
   function fmtTime(sec) {
@@ -2348,6 +2618,12 @@ Aperte REC para gravar com rolagem suave!</div>
     return `${String(m).padStart(2, '0')}:${sStr}`;
   }
 
+  function updateTrimUI() {
+    const kept = Math.max(0, edTrimEnd - edTrimStart);
+    edTrimLabel.textContent = `Corte: ${fmtTime(edTrimStart)} → ${fmtTime(edTrimEnd)} (${fmtTime(kept)})`;
+    renderEditorMarkers();
+  }
+
   function openEditor(useLastRecorded = false) {
     if (isRecording) {
       showToast('Pare a gravação antes de abrir o Editor.');
@@ -2362,6 +2638,10 @@ Aperte REC para gravar com rolagem suave!</div>
     edOverlay.classList.add('show');
 
     if (useLastRecorded && lastRecordedBlobUrl) {
+      // Avoid double-compressing if live recording already used Voice Enhance
+      edVoiceEnhance = !state.voiceEnhance;
+      document.getElementById('chkEdVoice').checked = edVoiceEnhance;
+      updateEditorVoiceRouting();
       loadEditorVideo(lastRecordedBlobUrl, lastRecordedDuration, false);
     } else if (!edLoaded && lastRecordedBlobUrl) {
       loadEditorVideo(lastRecordedBlobUrl, lastRecordedDuration, false);
@@ -2371,8 +2651,7 @@ Aperte REC para gravar com rolagem suave!</div>
 
   function closeEditor() {
     if (edExporting) return;
-    try { edVideo.pause(); } catch (e) {}
-    document.getElementById('btnEdPlay').textContent = '▶';
+    pauseEditorPlayback();
     if (edRafId) { cancelAnimationFrame(edRafId); edRafId = null; }
     edOverlay.classList.remove('show');
     editorOpen = false;
@@ -2380,13 +2659,15 @@ Aperte REC para gravar com rolagem suave!</div>
   }
 
   function loadEditorVideo(url, fallbackDuration = 0, ownsUrl = false) {
-    try { edVideo.pause(); } catch (e) {}
+    pauseEditorPlayback();
     if (edVideoObjectUrl && edVideoObjectUrl !== lastRecordedBlobUrl) {
       try { URL.revokeObjectURL(edVideoObjectUrl); } catch (e) {}
     }
     edVideoObjectUrl = ownsUrl ? url : null;
     edLoaded = false;
     edDuration = fallbackDuration > 0 ? fallbackDuration : 0;
+    edTrimStart = 0;
+    edTrimEnd = edDuration;
     edVideo.muted = false;
     edVideo.volume = 1.0;
     edVideo.src = url;
@@ -2395,7 +2676,6 @@ Aperte REC para gravar com rolagem suave!</div>
     const finalizeMeta = () => {
       const vw = edVideo.videoWidth || 1280;
       const vh = edVideo.videoHeight || 720;
-      // Preserve aspect ratio, cap long side at 1280 for fast smooth mobile rendering (or 1920 if 1080p selected)
       const cap = state.quality === '1080' ? 1920 : 1280;
       const scale = Math.min(1, cap / Math.max(vw, vh));
       edCanvas.width = Math.max(2, Math.round((vw * scale) / 2) * 2);
@@ -2406,18 +2686,19 @@ Aperte REC para gravar com rolagem suave!</div>
       } else if (fallbackDuration > 0) {
         edDuration = fallbackDuration;
       }
+      edTrimStart = 0;
+      edTrimEnd = edDuration;
       edLoaded = true;
       edEmptyMsg.classList.add('hide');
       edScrub.max = Math.max(0.5, edDuration || 10);
       edScrub.value = 0;
       edVideo.currentTime = 0;
-      renderEditorMarkers();
+      updateTrimUI();
       renderEditorList();
       drawEditorFrame();
     };
 
     edVideo.onloadedmetadata = () => {
-      // Fix Chromium MediaRecorder WebM/MP4 Infinity duration bug
       if (!isFinite(edVideo.duration) || edVideo.duration === 0) {
         let fixed = false;
         const onSeekFix = () => {
@@ -2441,7 +2722,7 @@ Aperte REC para gravar com rolagem suave!</div>
     };
 
     edVideo.onended = () => {
-      document.getElementById('btnEdPlay').textContent = '▶';
+      pauseEditorPlayback();
       if (edExporting) {
         finishEditorExport(false);
       }
@@ -2458,7 +2739,6 @@ Aperte REC para gravar com rolagem suave!</div>
     if (nowT - ov.start < fadeSec) alpha = (nowT - ov.start) / fadeSec;
     else if (endT - nowT < fadeSec) alpha = (endT - nowT) / fadeSec;
     alpha = Math.max(0, Math.min(1, alpha));
-    // Smooth ease
     const ease = alpha * alpha * (3 - 2 * alpha);
     const enterZoom = 0.96 + 0.04 * ease;
 
@@ -2472,7 +2752,6 @@ Aperte REC para gravar com rolagem suave!</div>
     edCtx.globalAlpha = ease;
 
     if (ov.mode === 'full') {
-      // Full-frame cover (for title screens / full artwork)
       const cRatio = W / H;
       let rw, rh;
       if (imgRatio > cRatio) { rh = H * enterZoom; rw = rh * imgRatio; }
@@ -2482,12 +2761,10 @@ Aperte REC para gravar com rolagem suave!</div>
       return;
     }
 
-    // Determine bounding box for card modes (using contain so document text is NEVER cropped!)
     let boxX = 0, boxY = 0, boxW = W, boxH = H;
     const pad = Math.round(minSide * 0.045);
 
     if (ov.mode === 'center') {
-      // Subtle dark cinema backdrop so documents stand out crisply
       edCtx.fillStyle = `rgba(5, 7, 12, ${0.62 * ease})`;
       edCtx.fillRect(0, 0, W, H);
       const frac = ov.scale;
@@ -2515,7 +2792,6 @@ Aperte REC para gravar com rolagem suave!</div>
       boxY = pad;
     }
 
-    // Fit image inside box keeping full aspect ratio (zero text cutoff)
     let dw, dh;
     if (imgRatio > boxW / boxH) {
       dw = boxW * enterZoom;
@@ -2527,7 +2803,6 @@ Aperte REC para gravar com rolagem suave!</div>
     const dx = boxX + (boxW - dw) / 2;
     const dy = boxY + (boxH - dh) / 2;
 
-    // Shadow card
     edCtx.save();
     edCtx.shadowColor = 'rgba(0, 0, 0, 0.72)';
     edCtx.shadowBlur = Math.round(minSide * 0.04);
@@ -2538,7 +2813,6 @@ Aperte REC para gravar com rolagem suave!</div>
     edCtx.fill();
     edCtx.restore();
 
-    // Clipped document image
     edCtx.save();
     edCtx.beginPath();
     edCtx.roundRect(dx, dy, dw, dh, radius);
@@ -2546,7 +2820,6 @@ Aperte REC para gravar com rolagem suave!</div>
     edCtx.drawImage(ov.img, dx, dy, dw, dh);
     edCtx.restore();
 
-    // Clean subtle frame border
     edCtx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
     edCtx.lineWidth = Math.max(2, Math.round(minSide * 0.004));
     edCtx.beginPath();
@@ -2578,9 +2851,13 @@ Aperte REC para gravar com rolagem suave!</div>
         drawEditorFrame();
         const cur = edVideo.currentTime || 0;
         if (!edExporting) {
+          // Stop preview neatly at Trim End
+          if (!edVideo.paused && edTrimEnd > edTrimStart && cur >= edTrimEnd) {
+            pauseEditorPlayback();
+            try { edVideo.currentTime = edTrimEnd; } catch (e) {}
+          }
           edScrub.value = cur;
           edTimeLabel.textContent = `${fmtTime(cur)} / ${fmtTime(edDuration)}`;
-          // Highlight active overlay cards without rebuilding DOM every frame
           const activeKey = edOverlays.map(o => (cur >= o.start && cur <= o.start + o.duration) ? o.id : '').join(',');
           if (activeKey !== lastHighlightIdx) {
             lastHighlightIdx = activeKey;
@@ -2592,10 +2869,26 @@ Aperte REC para gravar com rolagem suave!</div>
             });
           }
         } else {
-          const pct = edDuration > 0 ? Math.min(99, Math.round((cur / edDuration) * 100)) : 0;
+          const trimSpan = Math.max(0.2, edTrimEnd - edTrimStart);
+          const rel = Math.max(0, cur - edTrimStart);
+          const pct = Math.min(99, Math.round((rel / trimSpan) * 100));
           document.getElementById('edProgFill').style.width = pct + '%';
           document.getElementById('edProgPct').textContent = `${pct}%`;
-          document.getElementById('edRenderStatus').textContent = `Renderizando: ${fmtTime(cur)} / ${fmtTime(edDuration)}`;
+          document.getElementById('edRenderStatus').textContent = `Renderizando: ${fmtTime(rel)} / ${fmtTime(trimSpan)}`;
+
+          // Smooth music fade-in (1.2s) and fade-out (1.5s) during export
+          if (edHasMusic && edMusicGain) {
+            let fade = 1.0;
+            const fadeIn = Math.min(1.2, trimSpan * 0.25);
+            const fadeOut = Math.min(1.5, trimSpan * 0.30);
+            if (rel < fadeIn) fade = rel / Math.max(0.1, fadeIn);
+            else if (trimSpan - rel < fadeOut) fade = Math.max(0, (trimSpan - rel) / Math.max(0.1, fadeOut));
+            edMusicGain.gain.value = edMusicVol * Math.max(0, Math.min(1, fade));
+          }
+
+          if (cur >= edTrimEnd - 0.04) {
+            finishEditorExport(false);
+          }
         }
       }
       edRafId = requestAnimationFrame(tick);
@@ -2606,6 +2899,37 @@ Aperte REC para gravar com rolagem suave!</div>
   function renderEditorMarkers() {
     edMarkersEl.innerHTML = '';
     const dur = Math.max(0.5, edDuration || 10);
+
+    // Shaded trimmed-out start region
+    if (edTrimStart > 0.05) {
+      const cutL = document.createElement('div');
+      cutL.className = 'ed-trim-cut';
+      cutL.style.left = '0%';
+      cutL.style.width = Math.min(100, (edTrimStart / dur) * 100) + '%';
+      edMarkersEl.appendChild(cutL);
+
+      const edgeL = document.createElement('div');
+      edgeL.className = 'ed-trim-edge';
+      edgeL.style.left = Math.min(99.5, (edTrimStart / dur) * 100) + '%';
+      edMarkersEl.appendChild(edgeL);
+    }
+
+    // Shaded trimmed-out end region
+    if (edTrimEnd > 0 && edTrimEnd < dur - 0.05) {
+      const endPct = Math.max(0, Math.min(100, (edTrimEnd / dur) * 100));
+      const cutR = document.createElement('div');
+      cutR.className = 'ed-trim-cut';
+      cutR.style.left = endPct + '%';
+      cutR.style.width = (100 - endPct) + '%';
+      edMarkersEl.appendChild(cutR);
+
+      const edgeR = document.createElement('div');
+      edgeR.className = 'ed-trim-edge';
+      edgeR.style.left = Math.max(0, endPct - 0.3) + '%';
+      edMarkersEl.appendChild(edgeR);
+    }
+
+    // Yellow print markers
     edOverlays.forEach(ov => {
       const bar = document.createElement('div');
       bar.className = 'ed-marker-bar';
@@ -2625,7 +2949,7 @@ Aperte REC para gravar com rolagem suave!</div>
 
     if (!edOverlays.length) {
       const empty = document.createElement('div');
-      empty.style.cssText = 'text-align:center;color:#94a3b8;font-size:12px;padding:18px 10px;border:1px dashed rgba(255,255,255,0.16);border-radius:12px;';
+      empty.style.cssText = 'text-align:center;color:#94a3b8;font-size:12px;padding:14px 10px;border:1px dashed rgba(255,255,255,0.16);border-radius:12px;';
       empty.innerHTML = 'Arraste a linha do tempo até o momento exato da fala e toque em <b style="color:#86efac">+ Print Aqui</b> para sobrepor documentos ou capa.';
       edListEl.appendChild(empty);
       return;
@@ -2727,45 +3051,48 @@ Aperte REC para gravar com rolagem suave!</div>
     });
   }
 
-  // Export final video with prints baked in + original audio preserved (100% offline)
+  // Export final video with Trim + Prints + Voice Studio + Background Music (100% offline)
   async function startEditorExport() {
     if (!edLoaded || !edDuration) {
       showToast('Carregue ou grave um vídeo primeiro.');
       return;
     }
+    if (edTrimEnd - edTrimStart < 0.4) {
+      showToast('O corte está curto demais.');
+      return;
+    }
     if (edExporting) return;
 
     ensureEditorAudio();
-    try { edVideo.pause(); } catch (e) {}
+    pauseEditorPlayback();
 
     edExporting = true;
     edCancelRequested = false;
     document.getElementById('edProgFill').style.width = '0%';
     document.getElementById('edProgPct').textContent = '0%';
-    document.getElementById('edRenderStatus').textContent = 'Iniciando renderização...';
+    document.getElementById('edRenderStatus').textContent = 'Preparando corte, voz e trilha...';
     document.getElementById('edRenderOverlay').classList.add('show');
 
-    // Keep Android screen awake during export
     try {
       if (navigator.wakeLock) {
         edWakeLock = await navigator.wakeLock.request('screen');
       }
     } catch (e) {}
 
-    // Mute speaker monitor if checkbox enabled, while keeping recording audio bus at 100%
     const muteMon = document.getElementById('edMuteExport').checked;
     if (edMonGain) edMonGain.gain.value = muteMon ? 0.0 : 1.0;
     if (edRecGain) edRecGain.gain.value = 1.0;
+    if (edMusicGain) edMusicGain.gain.value = edHasMusic ? 0.0 : 0.0;
     edVideo.muted = false;
     edVideo.volume = 1.0;
 
-    // Seek cleanly to 0 before starting recorder
-    if ((edVideo.currentTime || 0) > 0.05) {
+    // Seek cleanly to Trim Start before starting recorder
+    if (Math.abs((edVideo.currentTime || 0) - edTrimStart) > 0.05) {
       await new Promise((resolve) => {
         const done = () => { edVideo.removeEventListener('seeked', done); resolve(); };
         edVideo.addEventListener('seeked', done);
-        edVideo.currentTime = 0;
-        setTimeout(done, 400);
+        edVideo.currentTime = edTrimStart;
+        setTimeout(done, 450);
       });
     }
 
@@ -2788,7 +3115,9 @@ Aperte REC para gravar com rolagem suave!</div>
     edRecorder.ondataavailable = (e) => { if (e.data && e.data.size) edChunks.push(e.data); };
     edRecorder.onstop = () => {
       if (edWakeLock) { try { edWakeLock.release(); } catch (e) {} edWakeLock = null; }
+      try { edMusicAudio.pause(); } catch (e) {}
       if (edMonGain) edMonGain.gain.value = 1.0;
+      if (edMusicGain) edMusicGain.gain.value = edMusicVol;
       document.getElementById('edRenderOverlay').classList.remove('show');
       edExporting = false;
 
@@ -2803,8 +3132,8 @@ Aperte REC para gravar com rolagem suave!</div>
       const ext = mime.includes('mp4') ? 'mp4' : 'webm';
       const dl = document.getElementById('downloadLink');
       dl.href = edLastExportUrl;
-      dl.download = `estudio-pro-editado-${Date.now()}.${ext}`;
-      document.getElementById('exportModalTitle').textContent = '✅ Vídeo Final com Prints Pronto!';
+      dl.download = `estudio-pro-final-${Date.now()}.${ext}`;
+      document.getElementById('exportModalTitle').textContent = '✅ Vídeo Final Pronto!';
       document.getElementById('btnEditRecorded').textContent = '✂️ Voltar ao Editor';
       document.getElementById('btnEditRecorded').style.display = 'inline-block';
       document.getElementById('previewPlayback').src = edLastExportUrl;
@@ -2813,6 +3142,10 @@ Aperte REC para gravar com rolagem suave!</div>
 
     edRecorder.start(250);
     try {
+      if (edHasMusic) {
+        try { edMusicAudio.currentTime = 0; } catch (e) {}
+        edMusicAudio.play().catch(() => {});
+      }
       await edVideo.play();
     } catch (e) {
       finishEditorExport(true);
@@ -2823,7 +3156,7 @@ Aperte REC para gravar com rolagem suave!</div>
   function finishEditorExport(cancelled = false) {
     if (!edExporting) return;
     edCancelRequested = cancelled;
-    try { edVideo.pause(); } catch (e) {}
+    pauseEditorPlayback();
     if (edRecorder && edRecorder.state !== 'inactive') {
       edRecorder.stop();
     } else {
@@ -2836,7 +3169,7 @@ Aperte REC para gravar com rolagem suave!</div>
   document.getElementById('btnOpenEditorTop').onclick = () => openEditor(false);
   document.getElementById('btnEditRecorded').onclick = () => {
     const title = document.getElementById('exportModalTitle').textContent;
-    if (title.includes('Prints Pronto')) {
+    if (title.includes('Final Pronto')) {
       document.getElementById('exportModal').classList.remove('show');
       try { document.getElementById('previewPlayback').pause(); } catch (e) {}
     } else {
@@ -2855,46 +3188,124 @@ Aperte REC para gravar com rolagem suave!</div>
     const f = e.target.files[0];
     if (!f) return;
     const url = URL.createObjectURL(f);
+    // Gallery videos likely have raw audio, so turn on post Voice Studio filter by default
+    edVoiceEnhance = true;
+    document.getElementById('chkEdVoice').checked = true;
+    updateEditorVoiceRouting();
     loadEditorVideo(url, 0, true);
     e.target.value = '';
   };
   document.getElementById('edVideoInput').onchange = handleEdVideoFile;
   document.getElementById('edVideoInputEmpty').onchange = handleEdVideoFile;
 
+  // Trim Controls
+  document.getElementById('btnEdSetIn').onclick = () => {
+    if (!edLoaded || edExporting) return;
+    const cur = Math.max(0, edVideo.currentTime || 0);
+    if (cur >= edTrimEnd - 0.5) {
+      showToast('O início precisa ficar antes do fim do corte.');
+      return;
+    }
+    edTrimStart = cur;
+    updateTrimUI();
+    showToast(`✂️ Início marcado em ${fmtTime(edTrimStart)}`);
+  };
+  document.getElementById('btnEdSetOut').onclick = () => {
+    if (!edLoaded || edExporting) return;
+    const cur = Math.min(edDuration, edVideo.currentTime || 0);
+    if (cur <= edTrimStart + 0.5) {
+      showToast('O fim precisa ficar depois do início do corte.');
+      return;
+    }
+    edTrimEnd = cur;
+    updateTrimUI();
+    showToast(`✂️ Fim marcado em ${fmtTime(edTrimEnd)}`);
+  };
+  document.getElementById('btnEdResetTrim').onclick = () => {
+    if (!edLoaded || edExporting) return;
+    edTrimStart = 0;
+    edTrimEnd = edDuration;
+    updateTrimUI();
+    showToast('Corte de pontas resetado');
+  };
+
+  // Voice & Background Music Controls in Editor
+  document.getElementById('chkEdVoice').onchange = (e) => {
+    edVoiceEnhance = e.target.checked;
+    ensureEditorAudio();
+    updateEditorVoiceRouting();
+  };
+  document.getElementById('edMusicInput').onchange = (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    if (edMusicUrl) { try { URL.revokeObjectURL(edMusicUrl); } catch (err) {} }
+    edMusicUrl = URL.createObjectURL(f);
+    edMusicAudio.src = edMusicUrl;
+    edMusicAudio.load();
+    edHasMusic = true;
+    document.getElementById('edMusicName').textContent = f.name.replace(/\.[^/.]+$/, '');
+    document.getElementById('btnEdClearMusic').style.display = 'inline-block';
+    ensureEditorAudio();
+    if (edMusicGain) edMusicGain.gain.value = edMusicVol;
+    if (!edVideo.paused) syncMusicToVideo(true);
+    showToast('🎵 Trilha adicionada (loop + fade automático)');
+    e.target.value = '';
+  };
+  document.getElementById('btnEdClearMusic').onclick = () => {
+    try { edMusicAudio.pause(); } catch (e) {}
+    edMusicAudio.src = '';
+    if (edMusicUrl) { try { URL.revokeObjectURL(edMusicUrl); } catch (e) {} edMusicUrl = null; }
+    edHasMusic = false;
+    document.getElementById('edMusicName').textContent = 'Sem trilha';
+    document.getElementById('btnEdClearMusic').style.display = 'none';
+  };
+  document.getElementById('edMusicVol').oninput = (e) => {
+    edMusicVol = parseFloat(e.target.value);
+    document.getElementById('edMusicVolVal').textContent = Math.round(edMusicVol * 100) + '%';
+    if (edMusicGain && !edExporting) edMusicGain.gain.value = edMusicVol;
+  };
+
   document.getElementById('btnEdPlay').onclick = async () => {
     if (!edLoaded || edExporting) return;
     ensureEditorAudio();
     if (edMonGain) edMonGain.gain.value = 1.0;
+    if (edMusicGain) edMusicGain.gain.value = edMusicVol;
     if (edVideo.paused) {
-      if (edDuration && edVideo.currentTime >= edDuration - 0.1) edVideo.currentTime = 0;
+      if (edVideo.currentTime < edTrimStart || (edTrimEnd > edTrimStart && edVideo.currentTime >= edTrimEnd - 0.1)) {
+        edVideo.currentTime = edTrimStart;
+      }
       try {
         await edVideo.play();
+        syncMusicToVideo(true);
         document.getElementById('btnEdPlay').textContent = '⏸';
       } catch (e) {}
     } else {
-      edVideo.pause();
-      document.getElementById('btnEdPlay').textContent = '▶';
+      pauseEditorPlayback();
     }
   };
   document.getElementById('btnEdStart').onclick = () => {
     if (!edLoaded || edExporting) return;
-    edVideo.currentTime = 0;
+    edVideo.currentTime = edTrimStart;
+    if (!edVideo.paused) syncMusicToVideo(true);
     drawEditorFrame();
   };
   document.getElementById('btnEdBack5').onclick = () => {
     if (!edLoaded || edExporting) return;
     edVideo.currentTime = Math.max(0, (edVideo.currentTime || 0) - 5);
+    if (!edVideo.paused) syncMusicToVideo(true);
     drawEditorFrame();
   };
   document.getElementById('btnEdFwd5').onclick = () => {
     if (!edLoaded || edExporting) return;
     edVideo.currentTime = Math.min(edDuration || 9999, (edVideo.currentTime || 0) + 5);
+    if (!edVideo.paused) syncMusicToVideo(true);
     drawEditorFrame();
   };
   edScrub.oninput = (e) => {
     if (!edLoaded || edExporting) return;
     edVideo.currentTime = parseFloat(e.target.value);
     edTimeLabel.textContent = `${fmtTime(edVideo.currentTime)} / ${fmtTime(edDuration)}`;
+    if (!edVideo.paused) syncMusicToVideo(true);
     drawEditorFrame();
   };
 
