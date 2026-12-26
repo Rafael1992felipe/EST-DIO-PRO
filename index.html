@@ -9,11 +9,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Estúdio Pro" />
   <link rel="manifest" href="manifest.json" />
-  <title>Estúdio Pro v2.3 — Offline & Câmera Ampla</title>
+  <title>Estúdio Pro v2.5 — Teleprompter, React & Estúdio Virtual</title>
   <style>
     :root {
       --bg: #09090b;
-      --panel: rgba(15, 15, 20, 0.90);
+      --panel: rgba(15, 15, 20, 0.92);
       --border: rgba(255, 255, 255, 0.14);
       --accent: #ef4444;
       --accent2: #facc15;
@@ -36,11 +36,29 @@
       width: 100%; height: 100%; object-fit: contain; display: block;
       background: #000;
     }
+    @media (min-aspect-ratio: 10/16) {
+      body:not(.landscape) #stage { width: auto; height: 100%; max-width: 100%; aspect-ratio: 9/16; }
+    }
+    body.landscape #stage {
+      width: 100%; height: auto; max-height: 100%; max-width: 100%; aspect-ratio: 16/9;
+    }
+
+    /* Eyedropper Picking Banner */
+    #pickBanner {
+      position: fixed; top: calc(env(safe-area-inset-top, 8px) + 52px); left: 50%;
+      transform: translateX(-50%); z-index: 45;
+      background: rgba(34, 197, 94, 0.95); color: #052e16;
+      padding: 8px 14px; border-radius: 999px; font-size: 12px; font-weight: 800;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.6); display: none; align-items: center; gap: 8px;
+      white-space: nowrap;
+    }
+    #pickBanner.show { display: inline-flex; }
+    body.picking-color #stage { cursor: crosshair; }
 
     /* Top Bar */
     .topbar {
       position: fixed; top: env(safe-area-inset-top, 8px); left: 10px; right: 10px;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
       z-index: 30; pointer-events: none; transition: opacity .2s;
     }
     .topbar > * { pointer-events: auto; }
@@ -51,53 +69,56 @@
       padding: 6px 10px; font-size: 12px; font-weight: 600; color: var(--text);
     }
     .icon-btn {
-      min-width: 36px; height: 36px; padding: 0 9px; border-radius: 999px;
+      min-width: 34px; height: 34px; padding: 0 6px; border-radius: 999px;
       background: rgba(10, 10, 14, 0.72); backdrop-filter: blur(10px);
       border: 1px solid var(--border); color: var(--text);
       display: inline-flex; align-items: center; justify-content: center;
       font-size: 12px; font-weight: 700; cursor: pointer;
     }
-    .icon-btn.active { background: var(--accent2); border-color: var(--accent2); color: #09090b; }
+    .icon-btn.active { background: var(--accent); border-color: var(--accent); }
+    .icon-btn.green-on { background: rgba(34, 197, 94, 0.25); border-color: var(--green); color: var(--green); }
     .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
     .rec-dot.live { background: #ef4444; box-shadow: 0 0 8px #ef4444; animation: pulse 1s infinite; }
     .rec-dot.paused { background: #facc15; }
     @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
 
     /* VU Meter */
-    .vu-wrap { width: 46px; height: 6px; background: rgba(255,255,255,.15); border-radius: 99px; overflow: hidden; }
+    .vu-wrap { width: 42px; height: 6px; background: rgba(255,255,255,.15); border-radius: 99px; overflow: hidden; }
     .vu-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #22c55e, #facc15, #ef4444); transition: width 60ms linear; }
 
     /* Layout Switcher */
     .layouts {
-      position: fixed; bottom: calc(env(safe-area-inset-bottom, 10px) + 92px); left: 50%;
-      transform: translateX(-50%); display: flex; gap: 6px; z-index: 25;
+      position: fixed; bottom: calc(env(safe-area-inset-bottom, 10px) + 88px); left: 50%;
+      transform: translateX(-50%); display: flex; gap: 4px; z-index: 25;
       background: rgba(10,10,14,.68); backdrop-filter: blur(10px);
-      padding: 5px; border-radius: 999px; border: 1px solid var(--border);
+      padding: 4px; border-radius: 999px; border: 1px solid var(--border);
       transition: opacity .2s;
     }
     .layout-btn {
       border: none; background: transparent; color: #cbd5e1;
-      padding: 6px 11px; border-radius: 999px; font-size: 11px; font-weight: 700; cursor: pointer;
+      padding: 6px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; cursor: pointer;
       white-space: nowrap;
     }
     .layout-btn.active { background: #fff; color: #09090b; }
 
     /* Bottom Dock */
     .dock {
-      position: fixed; bottom: calc(env(safe-area-inset-bottom, 10px) + 12px); left: 10px; right: 10px;
-      display: flex; align-items: center; justify-content: space-around; gap: 8px;
-      z-index: 30; transition: opacity .2s;
+      position: fixed; bottom: calc(env(safe-area-inset-bottom, 10px) + 10px); left: 8px; right: 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 5px;
+      z-index: 30; transition: opacity .2s; max-width: 520px; margin: 0 auto;
     }
     .dock-btn {
-      display: flex; flex-direction: column; align-items: center; gap: 3px;
-      background: rgba(10,10,14,.72); backdrop-filter: blur(10px);
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      background: rgba(10,10,14,.74); backdrop-filter: blur(10px);
       border: 1px solid var(--border); color: var(--text);
-      border-radius: 14px; padding: 8px 12px; font-size: 11px; font-weight: 600; cursor: pointer;
-      min-width: 58px;
+      border-radius: 13px; padding: 7px 8px; font-size: 10px; font-weight: 600; cursor: pointer;
+      min-width: 50px; flex: 1; max-width: 72px;
     }
+    .dock-btn .ico { font-size: 15px; line-height: 1.1; }
     .dock-btn.active { border-color: var(--accent2); color: var(--accent2); }
+    .dock-btn.chroma-on { border-color: var(--green); color: #86efac; background: rgba(20, 83, 45, 0.55); }
     .rec-btn {
-      width: 66px; height: 66px; border-radius: 50%;
+      width: 62px; height: 62px; border-radius: 50%; flex-shrink: 0;
       border: 4px solid #fff; background: rgba(239,68,68,.92);
       display: flex; align-items: center; justify-content: center;
       cursor: pointer; transition: transform .15s, background .2s;
@@ -105,20 +126,20 @@
     }
     .rec-btn:active { transform: scale(.94); }
     .rec-btn .inner {
-      width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: all .2s;
+      width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: all .2s;
     }
-    .rec-btn.recording .inner { border-radius: 6px; width: 22px; height: 22px; background: #fff; }
+    .rec-btn.recording .inner { border-radius: 6px; width: 20px; height: 20px; background: #fff; }
     .pause-btn {
-      display: none; width: 46px; height: 46px; border-radius: 50%;
+      display: none; width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0;
       border: 2px solid #fff; background: rgba(15,15,20,.82); color: #fff;
-      font-size: 16px; align-items: center; justify-content: center; cursor: pointer;
+      font-size: 15px; align-items: center; justify-content: center; cursor: pointer;
     }
     .pause-btn.show { display: inline-flex; }
 
     /* Draggable & Resizable Teleprompter */
     #prompter {
       position: fixed; top: 56px; left: 50%; transform: translateX(-50%);
-      width: min(92vw, 420px); height: 190px;
+      width: min(92vw, 380px); height: 190px;
       background: rgba(0, 0, 0, 0.58); backdrop-filter: blur(6px);
       border: 1px solid rgba(255,255,255,0.22); border-radius: 14px;
       z-index: 28; display: flex; flex-direction: column; overflow: hidden;
@@ -158,23 +179,9 @@
       border-bottom-right-radius: 14px;
     }
 
-    /* Compact Landscape UI for Phones */
-    @media (orientation: landscape) and (max-height: 560px) {
-      .topbar { top: 6px; }
-      .icon-btn { min-width: 32px; height: 32px; font-size: 11px; }
-      .layouts { bottom: 68px; padding: 3px; }
-      .layout-btn { padding: 4px 9px; font-size: 10px; }
-      .dock { bottom: 6px; justify-content: center; gap: 14px; }
-      .dock-btn { padding: 5px 10px; min-width: 52px; font-size: 10px; }
-      .rec-btn { width: 52px; height: 52px; border-width: 3px; }
-      .rec-btn .inner { width: 18px; height: 18px; }
-      .pause-btn { width: 40px; height: 40px; }
-      #prompter { top: 44px; height: 135px; }
-    }
-
     /* Slide-Up Drawers */
     .drawer {
-      position: fixed; left: 0; right: 0; bottom: 0; max-height: 82vh;
+      position: fixed; left: 0; right: 0; bottom: 0; max-height: 78vh;
       background: var(--panel); backdrop-filter: blur(18px);
       border-top: 1px solid var(--border); border-radius: 20px 20px 0 0;
       padding: 14px 16px calc(env(safe-area-inset-bottom, 12px) + 16px);
@@ -187,7 +194,7 @@
       margin-bottom: 12px; font-weight: 800; font-size: 15px;
     }
     .field { margin-bottom: 12px; }
-    .field label { display: flex; justify-content: space-between; font-size: 12px; color: #cbd5e1; margin-bottom: 5px; font-weight: 600; }
+    .field label { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #cbd5e1; margin-bottom: 5px; font-weight: 600; }
     textarea, input[type="text"], select {
       width: 100%; background: rgba(255,255,255,.08); color: #fff;
       border: 1px solid var(--border); border-radius: 10px; padding: 10px;
@@ -201,6 +208,24 @@
     }
     .btn.primary { background: var(--accent); border-color: var(--accent); }
     .btn.yellow { background: var(--accent2); border-color: var(--accent2); color: #09090b; }
+    .btn.green { background: var(--green); border-color: var(--green); color: #052e16; }
+
+    /* Chroma UI Extras */
+    .switch-card {
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(255,255,255,.06); border: 1px solid var(--border);
+      border-radius: 12px; padding: 10px 12px; margin-bottom: 12px;
+    }
+    .switch-card.on { border-color: var(--green); background: rgba(34, 197, 94, 0.14); }
+    .studio-preview {
+      width: 100%; height: 84px; border-radius: 10px; object-fit: cover;
+      border: 1px solid var(--border); background: #18181b; display: block; margin-top: 6px;
+    }
+    .color-chip {
+      width: 34px; height: 34px; border-radius: 8px; border: 2px solid #fff;
+      cursor: pointer; padding: 0; background: transparent; overflow: hidden;
+    }
+
     .thumbs { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0; }
     .thumb {
       position: relative; width: 64px; height: 64px; border-radius: 10px; overflow: hidden;
@@ -233,11 +258,10 @@
     }
     #exportModal.show { display: flex; }
     .modal-card {
-      width: 100%; max-width: 440px; background: #111116; border: 1px solid var(--border);
+      width: 100%; max-width: 380px; background: #111116; border: 1px solid var(--border);
       border-radius: 18px; padding: 16px; text-align: center;
     }
-    .modal-card video { width: 100%; max-height: 48vh; border-radius: 12px; background: #000; margin: 10px 0; }
-    #saveStatus { font-size: 12px; color: #94a3b8; margin-top: 8px; min-height: 16px; }
+    .modal-card video { width: 100%; max-height: 52vh; border-radius: 12px; background: #000; margin: 10px 0; }
   </style>
 </head>
 <body>
@@ -248,6 +272,12 @@
   <video id="camVideo" playsinline autoplay muted style="display:none"></video>
   <video id="reactVideo" playsinline loop crossorigin="anonymous" style="display:none"></video>
 
+  <!-- Eyedropper Instruction Banner -->
+  <div id="pickBanner">
+    <span>🎯 Toque no pano verde na tela para calibrar</span>
+    <button class="mini-btn" id="btnCancelPick">Cancelar</button>
+  </div>
+
   <!-- Top Bar -->
   <div class="topbar">
     <div class="pill">
@@ -255,10 +285,10 @@
       <span id="timer">00:00</span>
       <div class="vu-wrap" title="Áudio"><div id="vuFill" class="vu-fill"></div></div>
     </div>
-    <div class="row" style="gap:6px">
-      <button class="icon-btn" id="btnOrient" title="Alternar Vertical (9:16) / Horizontal (16:9)">9:16</button>
-      <button class="icon-btn active" id="btnCamMode" title="Alternar abertura da câmera (Ampla / Inteira / 1080p)">Ampla</button>
+    <div class="row" style="gap:5px">
+      <button class="icon-btn" id="btnAspect" title="Alternar Vertical 9:16 / Horizontal 16:9">9:16</button>
       <button class="icon-btn" id="btnCountdown" title="Contagem regressiva">3s</button>
+      <button class="icon-btn" id="btnCamZoom" title="Ajustar zoom da câmera">1x</button>
       <button class="icon-btn" id="btnFlip" title="Trocar câmera">🔄</button>
       <button class="icon-btn" id="btnClean" title="Limpar controles">👁️</button>
       <button class="icon-btn" id="btnFullscreen" title="Tela cheia">⛶</button>
@@ -268,7 +298,7 @@
   <!-- Draggable & Resizable Teleprompter -->
   <div id="prompter">
     <div class="prompter-bar" id="prompterDrag">
-      <span>✥ Teleprompter v2.3 (Não grava)</span>
+      <span>✥ Teleprompter (Não grava)</span>
       <div class="prompter-actions">
         <button class="mini-btn" id="btnSpdDown">−</button>
         <button class="mini-btn" id="btnSpdUp">+</button>
@@ -280,11 +310,11 @@
       <div class="guide-line" id="guideLine"></div>
       <div id="prompterText">Cole seu roteiro na aba "Roteiro" aqui embaixo!
 
-• Toque em 9:16 ou 16:9 no topo para alternar Vertical / Horizontal.
-• Toque em Ampla / Inteira / 1080p para ajustar a abertura da lente.
+• Arraste esta caixa pela barra superior para qualquer lugar da tela.
+• Puxe o canto inferior direito para redimensionar.
 • Este texto NÃO aparece no vídeo gravado.
 
-Aperte REC para começar a gravar!</div>
+Aperte REC para começar a gravar com rolagem automática!</div>
     </div>
     <div class="resize-handle" id="prompterResize"></div>
   </div>
@@ -299,12 +329,80 @@ Aperte REC para começar a gravar!</div>
 
   <!-- Bottom Dock -->
   <div class="dock">
-    <button class="dock-btn" data-drawer="drawerMedia">🖼️<span>Mídia</span></button>
-    <button class="dock-btn" data-drawer="drawerScript">📜<span>Roteiro</span></button>
+    <button class="dock-btn" data-drawer="drawerMedia"><span class="ico">🖼️</span><span>Mídia</span></button>
+    <button class="dock-btn" id="btnDockChroma" data-drawer="drawerChroma"><span class="ico">🟢</span><span>Estúdio</span></button>
     <button class="rec-btn" id="btnRec" title="Gravar"><span class="inner"></span></button>
     <button class="pause-btn" id="btnPause" title="Pausar/Retomar">⏸</button>
-    <button class="dock-btn" data-drawer="drawerBanner">🏷️<span>Tarja</span></button>
-    <button class="dock-btn" id="btnTogglePrompter">💬<span>Texto</span></button>
+    <button class="dock-btn" data-drawer="drawerScript"><span class="ico">📜</span><span>Roteiro</span></button>
+    <button class="dock-btn" data-drawer="drawerBanner"><span class="ico">🏷️</span><span>Tarja</span></button>
+    <button class="dock-btn" id="btnTogglePrompter"><span class="ico">💬</span><span>Texto</span></button>
+  </div>
+
+  <!-- Drawer: Estúdio Virtual (Chroma Key GPU) -->
+  <div class="drawer" id="drawerChroma">
+    <div class="drawer-head">
+      <span>🟢 Estúdio Virtual (Chroma Key GPU)</span>
+      <button class="btn" onclick="closeDrawers()">Fechar</button>
+    </div>
+
+    <div class="switch-card" id="chromaSwitchCard">
+      <div>
+        <div style="font-weight:800;font-size:13px">Projetar Estúdio Virtual ao Vivo</div>
+        <div style="font-size:11px;color:#94a3b8">Remove o pano verde na GPU e já grava no vídeo</div>
+      </div>
+      <input type="checkbox" id="chkChromaOn" style="width:22px;height:22px;accent-color:#22c55e;cursor:pointer" />
+    </div>
+
+    <div class="field">
+      <label>Imagem do Estúdio Virtual (fica salva no aparelho)</label>
+      <div class="row">
+        <label class="btn green" style="margin:0;cursor:pointer">
+          + Escolher Foto do Estúdio
+          <input type="file" id="studioBgInput" accept="image/*" style="display:none" />
+        </label>
+        <button class="btn" id="btnResetStudioBg">Usar Fundo Padrão</button>
+      </div>
+      <img id="studioBgPreview" class="studio-preview" alt="Prévia do Estúdio Virtual" />
+    </div>
+
+    <div class="field">
+      <label>Calibrar Cor do Pano Verde <span id="chromaHexLabel">#15B842</span></label>
+      <div class="row">
+        <button class="btn yellow" id="btnPickColor">🎯 Conta-Gotas (Tocar no Verde)</button>
+        <input type="color" id="chromaColorInput" class="color-chip" value="#15b842" title="Escolher cor manualmente" />
+        <button class="btn" id="btnResetKeyColor">Padrão</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Ajuste Rápido de Luz</label>
+      <div class="row">
+        <button class="btn" id="presetBright">☀️ Luz Forte</button>
+        <button class="btn" id="presetBalanced">⚖️ Padrão</button>
+        <button class="btn" id="presetShadow">🌑 Com Sombra</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Tolerância (Remover Verde) <span id="simVal">36%</span></label>
+      <input type="range" id="chromaSim" min="0.05" max="0.65" step="0.01" value="0.36" />
+    </div>
+    <div class="field">
+      <label>Suavidade da Borda <span id="smoothVal">8%</span></label>
+      <input type="range" id="chromaSmooth" min="0.01" max="0.30" step="0.01" value="0.08" />
+    </div>
+    <div class="field">
+      <label>Despill (Tirar Reflexo Verde do Cabelo/Ombro) <span id="spillVal">70%</span></label>
+      <input type="range" id="chromaSpill" min="0" max="1" step="0.02" value="0.70" />
+    </div>
+    <div class="field">
+      <label>Desfoque do Estúdio (Profundidade de Câmera) <span id="blurVal">15%</span></label>
+      <input type="range" id="chromaBlur" min="0" max="1" step="0.05" value="0.15" />
+    </div>
+    <div class="field">
+      <label>Zoom do Cenário <span id="bgZoomVal">100%</span></label>
+      <input type="range" id="chromaBgZoom" min="1.0" max="2.0" step="0.05" value="1.0" />
+    </div>
   </div>
 
   <!-- Drawer: Mídia -->
@@ -327,7 +425,7 @@ Aperte REC para começar a gravar!</div>
       </div>
     </div>
     <div class="field">
-      <label>Toque para selecionar Print A (vermelho) ou clique no botão para trocar slot ativo: <b id="slotLabel">Slot A</b></label>
+      <label>Toque para selecionar Print A (vermelho) ou troque o slot ativo: <b id="slotLabel">Slot A</b></label>
       <div class="row" style="margin-bottom:6px">
         <button class="btn primary" id="btnSlotA">Definir Print A</button>
         <button class="btn" id="btnSlotB">Definir Print B (Colagem)</button>
@@ -349,7 +447,7 @@ Aperte REC para começar a gravar!</div>
       <input type="range" id="imgZoom" min="0.8" max="2.2" step="0.05" value="1" />
     </div>
     <div class="field">
-      <label>Posição Vertical do Print <span id="posYVal">0%</span></label>
+      <label>Posição Vertical do Print <span id="posYVal">0</span></label>
       <input type="range" id="imgPosY" min="-300" max="300" step="10" value="0" />
     </div>
     <div class="field">
@@ -360,7 +458,7 @@ Aperte REC para começar a gravar!</div>
   <!-- Drawer: Roteiro / Teleprompter -->
   <div class="drawer" id="drawerScript">
     <div class="drawer-head">
-      <span>📜 Roteiro & Teleprompter (v2.3)</span>
+      <span>📜 Roteiro & Teleprompter</span>
       <button class="btn" onclick="closeDrawers()">Fechar</button>
     </div>
     <div class="field">
@@ -425,10 +523,9 @@ Aperte REC para começar a gravar!</div>
       <h3 style="margin:0 0 6px">🎬 Vídeo Gravado!</h3>
       <video id="previewPlayback" controls playsinline></video>
       <div class="row" style="justify-content:center;margin-top:8px">
-        <button type="button" id="btnDownload" class="btn yellow">⬇ Baixar Vídeo</button>
-        <button type="button" class="btn" onclick="document.getElementById('exportModal').classList.remove('show')">Fechar</button>
+        <a id="downloadLink" class="btn yellow" download="estudio-pro-video.webm" style="text-decoration:none">⬇ Baixar Vídeo</a>
+        <button class="btn" onclick="document.getElementById('exportModal').classList.remove('show')">Fechar</button>
       </div>
-      <div id="saveStatus"></div>
     </div>
   </div>
 </div>
@@ -437,17 +534,21 @@ Aperte REC para começar a gravar!</div>
 (() => {
   const canvas = document.getElementById('stage');
   const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   const camVideo = document.getElementById('camVideo');
   const reactVideo = document.getElementById('reactVideo');
 
   let camStream = null;
   let facingMode = 'user';
+  let camZoom = 1.0;
   let layout = 'full';
   let images = [];
   let activeSlot = 'A';
   let imgA = null, imgB = null;
   let hasReactVideo = false;
   let reactMuted = false;
+  let pickingColor = false;
 
   // Audio Mixer
   let audioCtx, audioDest, micSource, reactSource, reactGain, analyser, vuData;
@@ -455,7 +556,6 @@ Aperte REC para começar a gravar!</div>
   // Recording state
   let recorder = null, chunks = [], isRecording = false, isPaused = false;
   let recStart = 0, pausedAccum = 0, pauseStart = 0, countdownSecs = 3;
-  let lastBlob = null, lastUrl = null, lastFileName = 'estudio-pro-video.webm', lastMime = 'video/webm';
 
   // Prompter state
   let scrolling = false, lastFrameTime = performance.now();
@@ -464,15 +564,335 @@ Aperte REC para começar a gravar!</div>
   const prompterText = document.getElementById('prompterText');
 
   const state = {
-    orientation: 'vertical', // 'vertical' | 'horizontal'
-    camMode: 'wide',         // 'wide' (sensor aberto) | 'fit' (sem corte) | 'hd' (1080p)
+    aspect: '9:16',
     speed: 35, fontSize: 20, opacity: 0.58, guide: true, mirror: false, autoScroll: true,
     zoom: 1, posY: 0, frame: true,
     bannerOn: false, bannerText: 'URGENTE: VEJA O QUE ESTÁ ACONTECENDO EM BRASÍLIA',
-    bannerStyle: 'plantao', bannerPos: 'mid'
+    bannerStyle: 'plantao', bannerPos: 'mid',
+    // Chroma Key & Virtual Studio state
+    chromaOn: false,
+    chromaColor: '#15b842',
+    chromaSim: 0.36,
+    chromaSmooth: 0.08,
+    chromaSpill: 0.70,
+    chromaBlur: 0.15,
+    chromaBgZoom: 1.0
   };
 
-  // Load saved settings
+  // =========================================================
+  // IndexedDB Storage for Offline Virtual Studio Background
+  // =========================================================
+  const DB_NAME = 'EstudioProAssets', DB_STORE = 'studio';
+  function openAssetsDB() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error('No IDB'));
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore(DB_STORE);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function saveStudioBgBlob(blob) {
+    try {
+      const db = await openAssetsDB();
+      const tx = db.transaction(DB_STORE, 'readwrite');
+      tx.objectStore(DB_STORE).put(blob, 'bgImage');
+    } catch (e) {}
+  }
+  async function loadStudioBgBlob() {
+    try {
+      const db = await openAssetsDB();
+      return await new Promise((res) => {
+        const tx = db.transaction(DB_STORE, 'readonly');
+        const req = tx.objectStore(DB_STORE).get('bgImage');
+        req.onsuccess = () => res(req.result || null);
+        req.onerror = () => res(null);
+      });
+    } catch (e) { return null; }
+  }
+  async function clearStudioBgBlob() {
+    try {
+      const db = await openAssetsDB();
+      const tx = db.transaction(DB_STORE, 'readwrite');
+      tx.objectStore(DB_STORE).delete('bgImage');
+    } catch (e) {}
+  }
+
+  // =========================================================
+  // Built-in Default Virtual Studio Image (Fallback)
+  // =========================================================
+  function createDefaultStudioCanvas() {
+    const c = document.createElement('canvas');
+    c.width = 1280; c.height = 720;
+    const g = c.getContext('2d');
+    const bgGrad = g.createLinearGradient(0, 0, 1280, 720);
+    bgGrad.addColorStop(0, '#071324');
+    bgGrad.addColorStop(0.5, '#0f1c2e');
+    bgGrad.addColorStop(1, '#1b140d');
+    g.fillStyle = bgGrad;
+    g.fillRect(0, 0, 1280, 720);
+    // Warm amber studio key lights
+    const glow1 = g.createRadialGradient(260, 220, 10, 260, 220, 420);
+    glow1.addColorStop(0, 'rgba(245, 158, 11, 0.28)');
+    glow1.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    g.fillStyle = glow1; g.fillRect(0, 0, 1280, 720);
+    const glow2 = g.createRadialGradient(1040, 260, 10, 1040, 260, 440);
+    glow2.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+    glow2.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    g.fillStyle = glow2; g.fillRect(0, 0, 1280, 720);
+    // Subtle studio wall panels
+    g.strokeStyle = 'rgba(255,255,255,0.06)';
+    g.lineWidth = 3;
+    for (let x = 160; x < 1280; x += 160) {
+      g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 720); g.stroke();
+    }
+    return c;
+  }
+
+  let studioBgSource = createDefaultStudioCanvas();
+  let studioBgDirty = true;
+
+  function setStudioPreviewFromSource(src) {
+    const prev = document.getElementById('studioBgPreview');
+    if (src instanceof HTMLCanvasElement) {
+      prev.src = src.toDataURL('image/jpeg', 0.85);
+    } else if (src && src.src) {
+      prev.src = src.src;
+    }
+  }
+  setStudioPreviewFromSource(studioBgSource);
+
+  // =========================================================
+  // WebGL Real-Time GPU Chroma Key + Despill + Studio Engine
+  // =========================================================
+  const chromaCanvas = document.createElement('canvas');
+  chromaCanvas.width = 1080;
+  chromaCanvas.height = 1920;
+  const gl = chromaCanvas.getContext('webgl', {
+    alpha: false,
+    antialias: false,
+    depth: false,
+    stencil: false,
+    premultipliedAlpha: false,
+    powerPreference: 'high-performance'
+  });
+
+  let chromaEngine = null;
+  if (gl) {
+    const vsSrc = `
+      attribute vec2 a_pos;
+      varying vec2 v_texCoord;
+      void main() {
+        gl_Position = vec4(a_pos, 0.0, 1.0);
+        v_texCoord = a_pos * 0.5 + 0.5;
+      }
+    `;
+    const fsSrc = `
+      precision mediump float;
+      varying vec2 v_texCoord;
+      uniform sampler2D u_cam;
+      uniform sampler2D u_bg;
+      uniform vec3 u_keyColor;
+      uniform float u_similarity;
+      uniform float u_smoothness;
+      uniform float u_spill;
+      uniform float u_mirrorCam;
+      uniform float u_camZoom;
+      uniform float u_bgZoom;
+      uniform vec2 u_camUvScale;
+      uniform vec2 u_bgUvScale;
+      uniform float u_bgBlur;
+      uniform float u_bgAspect;
+
+      vec2 rgb2uv(vec3 c) {
+        float cb = -0.168736 * c.r - 0.331264 * c.g + 0.5 * c.b;
+        float cr =  0.5 * c.r - 0.418688 * c.g - 0.081312 * c.b;
+        return vec2(cb, cr);
+      }
+
+      vec3 sampleBg(vec2 uv) {
+        if (u_bgBlur <= 0.005) {
+          return texture2D(u_bg, clamp(uv, 0.0, 1.0)).rgb;
+        }
+        vec2 off = vec2(u_bgBlur * 0.0065, u_bgBlur * 0.0065 * u_bgAspect);
+        vec3 c = texture2D(u_bg, clamp(uv, 0.0, 1.0)).rgb * 0.25;
+        c += texture2D(u_bg, clamp(uv + vec2( off.x, 0.0), 0.0, 1.0)).rgb * 0.125;
+        c += texture2D(u_bg, clamp(uv + vec2(-off.x, 0.0), 0.0, 1.0)).rgb * 0.125;
+        c += texture2D(u_bg, clamp(uv + vec2(0.0,  off.y), 0.0, 1.0)).rgb * 0.125;
+        c += texture2D(u_bg, clamp(uv + vec2(0.0, -off.y), 0.0, 1.0)).rgb * 0.125;
+        c += texture2D(u_bg, clamp(uv + vec2( off.x,  off.y), 0.0, 1.0)).rgb * 0.0625;
+        c += texture2D(u_bg, clamp(uv + vec2(-off.x,  off.y), 0.0, 1.0)).rgb * 0.0625;
+        c += texture2D(u_bg, clamp(uv + vec2( off.x, -off.y), 0.0, 1.0)).rgb * 0.0625;
+        c += texture2D(u_bg, clamp(uv + vec2(-off.x, -off.y), 0.0, 1.0)).rgb * 0.0625;
+        return c;
+      }
+
+      void main() {
+        vec2 bgUv = (v_texCoord - 0.5) * (u_bgUvScale / max(u_bgZoom, 0.1)) + 0.5;
+        vec3 bgColor = sampleBg(bgUv);
+
+        vec2 camUv = (v_texCoord - 0.5) * (u_camUvScale / max(u_camZoom, 0.1)) + 0.5;
+        if (u_mirrorCam > 0.5) {
+          camUv.x = 1.0 - camUv.x;
+        }
+
+        // If zoomed out past camera frame, show virtual studio cleanly
+        if (camUv.x < 0.0 || camUv.x > 1.0 || camUv.y < 0.0 || camUv.y > 1.0) {
+          gl_FragColor = vec4(bgColor, 1.0);
+          return;
+        }
+
+        vec3 camColor = texture2D(u_cam, camUv).rgb;
+
+        // YCbCr Chroma Key (robust to shadows and folds on the green cloth)
+        vec2 camUV = rgb2uv(camColor);
+        vec2 keyUV = rgb2uv(u_keyColor);
+        float chromaDist = distance(camUV, keyUV);
+
+        float baseMask = chromaDist - u_similarity;
+        float alpha = clamp(baseMask / max(u_smoothness, 0.002), 0.0, 1.0);
+        alpha = alpha * alpha * (3.0 - 2.0 * alpha);
+
+        // Despill: removes green bounce light from hair, skin and shoulders
+        float edgeZone = 1.0 - clamp(baseMask / max(u_smoothness * 2.6 + 0.06, 0.002), 0.0, 1.0);
+        float maxRB = max(camColor.r, camColor.b);
+        float greenExcess = max(0.0, camColor.g - maxRB);
+        float spillFactor = u_spill * (0.45 + 0.55 * edgeZone);
+        vec3 despilled = camColor;
+        despilled.g -= greenExcess * spillFactor;
+        despilled.r += greenExcess * spillFactor * 0.14;
+        despilled.b += greenExcess * spillFactor * 0.08;
+
+        vec3 outColor = mix(bgColor, clamp(despilled, 0.0, 1.0), alpha);
+        gl_FragColor = vec4(outColor, 1.0);
+      }
+    `;
+
+    function compileShader(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        console.error(gl.getShaderInfoLog(sh));
+        return null;
+      }
+      return sh;
+    }
+
+    const vs = compileShader(gl.VERTEX_SHADER, vsSrc);
+    const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+    if (vs && fs) {
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      gl.useProgram(prog);
+
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+        -1, -1,  1, -1, -1,  1,
+        -1,  1,  1, -1,  1,  1
+      ]), gl.STATIC_DRAW);
+      const aPos = gl.getAttribLocation(prog, 'a_pos');
+      gl.enableVertexAttribArray(aPos);
+      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+      function makeTexture(unit) {
+        const tex = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        return tex;
+      }
+
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      const camTex = makeTexture(0);
+      const bgTex = makeTexture(1);
+
+      gl.uniform1i(gl.getUniformLocation(prog, 'u_cam'), 0);
+      gl.uniform1i(gl.getUniformLocation(prog, 'u_bg'), 1);
+
+      chromaEngine = {
+        prog, camTex, bgTex,
+        uKeyColor: gl.getUniformLocation(prog, 'u_keyColor'),
+        uSim: gl.getUniformLocation(prog, 'u_similarity'),
+        uSmooth: gl.getUniformLocation(prog, 'u_smoothness'),
+        uSpill: gl.getUniformLocation(prog, 'u_spill'),
+        uMirror: gl.getUniformLocation(prog, 'u_mirrorCam'),
+        uCamZoom: gl.getUniformLocation(prog, 'u_camZoom'),
+        uBgZoom: gl.getUniformLocation(prog, 'u_bgZoom'),
+        uCamUvScale: gl.getUniformLocation(prog, 'u_camUvScale'),
+        uBgUvScale: gl.getUniformLocation(prog, 'u_bgUvScale'),
+        uBgBlur: gl.getUniformLocation(prog, 'u_bgBlur'),
+        uBgAspect: gl.getUniformLocation(prog, 'u_bgAspect')
+      };
+    }
+  }
+
+  function hexToRgbNorm(hex) {
+    const h = hex.replace('#', '');
+    const n = parseInt(h, 16);
+    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  }
+
+  function calcCoverUvScale(sw, sh, dw, dh) {
+    if (!sw || !sh || !dw || !dh) return [1, 1];
+    const sRatio = sw / sh;
+    const dRatio = dw / dh;
+    if (sRatio > dRatio) return [dRatio / sRatio, 1.0];
+    return [1.0, sRatio / dRatio];
+  }
+
+  function renderChromaSlot(dw, dh, mirrorCam, zoom) {
+    if (!chromaEngine || !camVideo.videoWidth || !camVideo.videoHeight) return false;
+    const targetW = Math.max(2, Math.round(dw));
+    const targetH = Math.max(2, Math.round(dh));
+    if (chromaCanvas.width !== targetW || chromaCanvas.height !== targetH) {
+      chromaCanvas.width = targetW;
+      chromaCanvas.height = targetH;
+      gl.viewport(0, 0, targetW, targetH);
+    }
+
+    // Upload camera frame to GPU
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, chromaEngine.camTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, camVideo);
+
+    // Upload studio background only when changed
+    if (studioBgDirty && studioBgSource) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, chromaEngine.bgTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, studioBgSource);
+      studioBgDirty = false;
+    }
+
+    const bgW = studioBgSource.naturalWidth || studioBgSource.width || 1280;
+    const bgH = studioBgSource.naturalHeight || studioBgSource.height || 720;
+    const camUvScale = calcCoverUvScale(camVideo.videoWidth, camVideo.videoHeight, targetW, targetH);
+    const bgUvScale = calcCoverUvScale(bgW, bgH, targetW, targetH);
+    const keyRgb = hexToRgbNorm(state.chromaColor);
+
+    gl.uniform3f(chromaEngine.uKeyColor, keyRgb[0], keyRgb[1], keyRgb[2]);
+    gl.uniform1f(chromaEngine.uSim, state.chromaSim);
+    gl.uniform1f(chromaEngine.uSmooth, state.chromaSmooth);
+    gl.uniform1f(chromaEngine.uSpill, state.chromaSpill);
+    gl.uniform1f(chromaEngine.uMirror, mirrorCam ? 1.0 : 0.0);
+    gl.uniform1f(chromaEngine.uCamZoom, zoom);
+    gl.uniform1f(chromaEngine.uBgZoom, state.chromaBgZoom);
+    gl.uniform2f(chromaEngine.uCamUvScale, camUvScale[0], camUvScale[1]);
+    gl.uniform2f(chromaEngine.uBgUvScale, bgUvScale[0], bgUvScale[1]);
+    gl.uniform1f(chromaEngine.uBgBlur, state.chromaBlur);
+    gl.uniform1f(chromaEngine.uBgAspect, bgW / bgH);
+
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    return true;
+  }
+
+  // Load saved settings (compatible with v2.0 storage)
   try {
     const saved = JSON.parse(localStorage.getItem('estudioPro_v2') || '{}');
     Object.assign(state, saved);
@@ -491,6 +911,18 @@ Aperte REC para começar a gravar!</div>
     }
   } catch (e) {}
 
+  // Restore saved Studio Background from IndexedDB
+  loadStudioBgBlob().then((blob) => {
+    if (!blob) return;
+    const img = new Image();
+    img.onload = () => {
+      studioBgSource = img;
+      studioBgDirty = true;
+      setStudioPreviewFromSource(img);
+    };
+    img.src = URL.createObjectURL(blob);
+  });
+
   function saveState() {
     try {
       const rect = prompter.getBoundingClientRect();
@@ -502,54 +934,16 @@ Aperte REC para começar a gravar!</div>
     } catch (e) {}
   }
 
-  function clampPrompter() {
-    const rect = prompter.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const maxW = Math.max(200, window.innerWidth - 16);
-    const maxH = Math.max(100, window.innerHeight - 110);
-    const w = Math.min(rect.width, maxW);
-    const h = Math.min(rect.height, maxH);
-    const l = Math.max(4, Math.min(window.innerWidth - w - 4, rect.left));
-    const t = Math.max(4, Math.min(window.innerHeight - h - 4, rect.top));
-    prompter.style.transform = 'none';
-    prompter.style.width = w + 'px';
-    prompter.style.height = h + 'px';
-    prompter.style.left = l + 'px';
-    prompter.style.top = t + 'px';
-  }
-
-  function updateCamModeBtn() {
-    const btn = document.getElementById('btnCamMode');
-    const labels = { wide: 'Ampla', fit: 'Inteira', hd: '1080p' };
-    btn.textContent = labels[state.camMode] || 'Ampla';
-    btn.classList.toggle('active', state.camMode === 'wide');
-  }
-
-  function applyOrientation(reinitCam = false) {
-    const isHoriz = state.orientation === 'horizontal';
-    canvas.width = isHoriz ? 1920 : 1080;
-    canvas.height = isHoriz ? 1080 : 1920;
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-
-    const btnOrient = document.getElementById('btnOrient');
-    btnOrient.textContent = isHoriz ? '16:9' : '9:16';
-    btnOrient.classList.toggle('active', isHoriz);
-
-    try {
-      if (isHoriz && screen.orientation?.lock) {
-        screen.orientation.lock('landscape').catch(() => {});
-      } else if (!isHoriz && screen.orientation?.unlock) {
-        screen.orientation.unlock();
-      }
-    } catch (e) {}
-
-    if (reinitCam) setTimeout(() => initCamera(), 250);
-    setTimeout(clampPrompter, 150);
+  function applyAspect() {
+    const isLand = state.aspect === '16:9';
+    canvas.width = isLand ? 1920 : 1080;
+    canvas.height = isLand ? 1080 : 1920;
+    document.body.classList.toggle('landscape', isLand);
+    document.getElementById('btnAspect').textContent = state.aspect;
   }
 
   function applyUI() {
-    updateCamModeBtn();
+    applyAspect();
     document.getElementById('prompterSpeed').value = state.speed;
     document.getElementById('spdVal').textContent = state.speed;
     document.getElementById('prompterFont').value = state.fontSize;
@@ -567,57 +961,44 @@ Aperte REC para começar a gravar!</div>
     document.getElementById('bannerText').value = state.bannerText;
     document.getElementById('bannerStyle').value = state.bannerStyle;
     document.getElementById('bannerPos').value = state.bannerPos;
+
+    // Chroma UI sync
+    document.getElementById('chkChromaOn').checked = state.chromaOn;
+    document.getElementById('chromaSwitchCard').classList.toggle('on', state.chromaOn);
+    document.getElementById('btnDockChroma').classList.toggle('chroma-on', state.chromaOn);
+    document.getElementById('chromaColorInput').value = state.chromaColor;
+    document.getElementById('chromaHexLabel').textContent = state.chromaColor.toUpperCase();
+    document.getElementById('chromaSim').value = state.chromaSim;
+    document.getElementById('simVal').textContent = Math.round(state.chromaSim * 100) + '%';
+    document.getElementById('chromaSmooth').value = state.chromaSmooth;
+    document.getElementById('smoothVal').textContent = Math.round(state.chromaSmooth * 100) + '%';
+    document.getElementById('chromaSpill').value = state.chromaSpill;
+    document.getElementById('spillVal').textContent = Math.round(state.chromaSpill * 100) + '%';
+    document.getElementById('chromaBlur').value = state.chromaBlur;
+    document.getElementById('blurVal').textContent = Math.round(state.chromaBlur * 100) + '%';
+    document.getElementById('chromaBgZoom').value = state.chromaBgZoom;
+    document.getElementById('bgZoomVal').textContent = Math.round(state.chromaBgZoom * 100) + '%';
   }
   applyUI();
-  applyOrientation(false);
 
-  // Camera + Audio init (evita crop de zoom do WebView)
+  // Camera + Audio init
   async function initCamera() {
     if (camStream) camStream.getTracks().forEach(t => t.stop());
-    const isHoriz = state.orientation === 'horizontal';
-    const screenIsLand = window.innerWidth > window.innerHeight;
-    const useLandDims = isHoriz || screenIsLand;
-
-    let videoConstraints;
-    if (state.camMode === 'hd') {
-      videoConstraints = {
-        facingMode,
-        width: { ideal: useLandDims ? 1920 : 1080 },
-        height: { ideal: useLandDims ? 1080 : 1920 },
-        frameRate: { ideal: 30 }
-      };
-    } else {
-      // Leitura 4:3 aberta do sensor (evita zoom de estabilizacao do Android WebView)
-      videoConstraints = {
-        facingMode,
-        width: { ideal: useLandDims ? 1280 : 960 },
-        height: { ideal: useLandDims ? 960 : 1280 },
-        frameRate: { ideal: 30 }
-      };
-    }
-
     try {
       camStream = await navigator.mediaDevices.getUserMedia({
-        video: videoConstraints,
+        video: {
+          facingMode,
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+          frameRate: { ideal: 30 }
+        },
         audio: { echoCancellation: true, noiseSuppression: true }
       });
       camVideo.srcObject = camStream;
       await camVideo.play();
-
-      // Forca o menor zoom de hardware disponivel na lente frontal/traseira
-      try {
-        const track = camStream.getVideoTracks()[0];
-        if (track && typeof track.getCapabilities === 'function') {
-          const caps = track.getCapabilities();
-          if (caps && caps.zoom && typeof caps.zoom.min === 'number') {
-            await track.applyConstraints({ advanced: [{ zoom: caps.zoom.min }] });
-          }
-        }
-      } catch (e) {}
-
       setupAudio();
     } catch (err) {
-      alert('Permita acesso à câmera e ao microfone nas configurações do aplicativo.');
+      alert('Permita acesso à câmera e ao microfone. Se abriu como arquivo local no Android, hospede via HTTPS ou rode dentro do APK/servidor local para liberar a câmera.');
     }
   }
 
@@ -646,21 +1027,14 @@ Aperte REC para começar a gravar!</div>
   }
 
   // Drawing Helpers
-  function drawMedia(src, dx, dy, dw, dh, mirror = false, zoom = 1, offsetY = 0, mode = 'cover') {
-    const sw = src.videoWidth || src.naturalWidth || 0;
-    const sh = src.videoHeight || src.naturalHeight || 0;
+  function drawCover(src, dx, dy, dw, dh, mirror = false, zoom = 1, offsetY = 0) {
+    const sw = src.videoWidth || src.naturalWidth || src.width || 0;
+    const sh = src.videoHeight || src.naturalHeight || src.height || 0;
     if (!sw || !sh) return;
     const sRatio = sw / sh, dRatio = dw / dh;
     let rw, rh;
-
-    if (mode === 'contain') {
-      if (sRatio > dRatio) { rw = dw * zoom; rh = rw / sRatio; }
-      else { rh = dh * zoom; rw = rh * sRatio; }
-    } else {
-      if (sRatio > dRatio) { rh = dh * zoom; rw = rh * sRatio; }
-      else { rw = dw * zoom; rh = rw / sRatio; }
-    }
-
+    if (sRatio > dRatio) { rh = dh * zoom; rw = rh * sRatio; }
+    else { rw = dw * zoom; rh = rw / sRatio; }
     const ox = dx + (dw - rw) / 2;
     const oy = dy + (dh - rh) / 2 + offsetY;
     ctx.save();
@@ -674,15 +1048,21 @@ Aperte REC para começar a gravar!</div>
     ctx.restore();
   }
 
+  function drawCameraSlot(dx, dy, dw, dh, mirrorCam, zoom) {
+    if (state.chromaOn && !pickingColor && chromaEngine && renderChromaSlot(dw, dh, mirrorCam, zoom)) {
+      ctx.drawImage(chromaCanvas, dx, dy, dw, dh);
+    } else {
+      drawCover(camVideo, dx, dy, dw, dh, mirrorCam, zoom);
+    }
+  }
+
   function drawPrintCard(src, x, y, w, h) {
     if (!src) {
       ctx.fillStyle = '#18181b';
       ctx.fillRect(x, y, w, h);
       ctx.fillStyle = '#71717a';
-      const fSize = Math.max(20, Math.min(34, Math.floor(w / 24)));
-      ctx.font = `bold ${fSize}px sans-serif`;
+      ctx.font = 'bold 34px sans-serif';
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
       ctx.fillText('Adicione um Print ou Vídeo na aba Mídia', x + w / 2, y + h / 2);
       return;
     }
@@ -697,28 +1077,23 @@ Aperte REC para começar a gravar!</div>
       ctx.restore();
       ctx.save();
       ctx.beginPath(); ctx.roundRect(fx, fy, fw, fh, r); ctx.clip();
-      drawMedia(src, fx, fy, fw, fh, false, state.zoom, state.posY, 'cover');
+      drawCover(src, fx, fy, fw, fh, false, state.zoom, state.posY);
       ctx.restore();
       ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.roundRect(fx, fy, fw, fh, r); ctx.stroke();
     } else {
-      drawMedia(src, x, y, w, h, false, state.zoom, state.posY, 'cover');
+      drawCover(src, x, y, w, h, false, state.zoom, state.posY);
     }
   }
 
   function drawBanner() {
     if (!state.bannerOn || !state.bannerText.trim()) return;
-    const W = canvas.width, H = canvas.height;
-    const isHoriz = W > H;
+    const isLand = state.aspect === '16:9';
     const text = state.bannerText.trim().toUpperCase();
-    const padX = 36;
-    const maxW = isHoriz ? Math.min(W - 180, 1480) : W - 80;
-    const boxX = (W - maxW) / 2;
-
-    ctx.font = isHoriz
-      ? '900 44px -apple-system, BlinkMacSystemFont, sans-serif'
+    const padX = 36, maxW = canvas.width - (isLand ? 240 : 80);
+    ctx.font = isLand
+      ? '900 38px -apple-system, BlinkMacSystemFont, sans-serif'
       : '900 42px -apple-system, BlinkMacSystemFont, sans-serif';
-
     const words = text.split(' ');
     let lines = [], cur = '';
     for (const w of words) {
@@ -727,21 +1102,22 @@ Aperte REC para começar a gravar!</div>
       else cur = test;
     }
     if (cur) lines.push(cur);
-    lines = lines.slice(0, isHoriz ? 2 : 3);
+    lines = lines.slice(0, 3);
 
-    const lineH = 54, boxH = lines.length * lineH + 34;
-    let y = (H - boxH) / 2;
-    if (state.bannerPos === 'top') y = isHoriz ? 48 : 140;
-    if (state.bannerPos === 'bottom') y = H - boxH - (isHoriz ? 56 : 220);
+    const lineH = isLand ? 48 : 54, boxH = lines.length * lineH + 34;
+    let y = canvas.height / 2 - boxH / 2;
+    if (state.bannerPos === 'top') y = isLand ? 48 : 140;
+    if (state.bannerPos === 'bottom') y = canvas.height - boxH - (isLand ? 48 : 220);
 
     let bg = '#dc2626', fg = '#ffffff', border = '#facc15';
     if (state.bannerStyle === 'impacto') { bg = '#facc15'; fg = '#09090b'; border = '#09090b'; }
     if (state.bannerStyle === 'clean') { bg = 'rgba(9,9,11,0.92)'; fg = '#facc15'; border = '#facc15'; }
 
+    const bx = (canvas.width - maxW) / 2;
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 20;
     ctx.fillStyle = bg;
-    ctx.beginPath(); ctx.roundRect(boxX, y, maxW, boxH, 18); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(bx, y, maxW, boxH, 18); ctx.fill();
     ctx.lineWidth = 5; ctx.strokeStyle = border; ctx.stroke();
     ctx.restore();
 
@@ -749,7 +1125,7 @@ Aperte REC para começar a gravar!</div>
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     lines.forEach((ln, i) => {
-      ctx.fillText(ln, W / 2, y + 17 + lineH * (i + 0.5));
+      ctx.fillText(ln, canvas.width / 2, y + 17 + lineH * (i + 0.5));
     });
   }
 
@@ -777,48 +1153,46 @@ Aperte REC para começar a gravar!</div>
     }
 
     const W = canvas.width, H = canvas.height;
-    const isHoriz = W > H;
-    const camFit = state.camMode === 'fit' ? 'contain' : 'cover';
-
+    const isLand = state.aspect === '16:9';
     ctx.fillStyle = '#09090b';
     ctx.fillRect(0, 0, W, H);
     const mirrorCam = facingMode === 'user';
     const mediaPrimary = hasReactVideo ? reactVideo : imgA;
 
     if (layout === 'full') {
-      drawMedia(camVideo, 0, 0, W, H, mirrorCam, 1, 0, camFit);
+      drawCameraSlot(0, 0, W, H, mirrorCam, camZoom);
     } else if (layout === 'split') {
-      if (isHoriz) {
+      if (isLand) {
         drawPrintCard(mediaPrimary, 0, 0, W / 2, H);
-        drawMedia(camVideo, W / 2, 0, W / 2, H, mirrorCam, 1, 0, camFit);
+        drawCameraSlot(W / 2, 0, W / 2, H, mirrorCam, camZoom);
         ctx.fillStyle = '#facc15'; ctx.fillRect(W / 2 - 3, 0, 6, H);
       } else {
         drawPrintCard(mediaPrimary, 0, 0, W, H / 2);
-        drawMedia(camVideo, 0, H / 2, W, H / 2, mirrorCam, 1, 0, camFit);
+        drawCameraSlot(0, H / 2, W, H / 2, mirrorCam, camZoom);
         ctx.fillStyle = '#facc15'; ctx.fillRect(0, H / 2 - 3, W, 6);
       }
     } else if (layout === 'double') {
-      if (isHoriz) {
-        drawPrintCard(imgA, 0, 0, W / 2, H / 2);
-        drawPrintCard(imgB || imgA, 0, H / 2, W / 2, H / 2);
-        drawMedia(camVideo, W / 2, 0, W / 2, H, mirrorCam, 1, 0, camFit);
-        ctx.fillStyle = '#facc15'; ctx.fillRect(W / 2 - 3, 0, 6, H);
+      if (isLand) {
+        drawPrintCard(imgA, 0, 0, 820, H / 2);
+        drawPrintCard(imgB || imgA, 0, H / 2, 820, H / 2);
+        drawCameraSlot(820, 0, W - 820, H, mirrorCam, camZoom);
+        ctx.fillStyle = '#facc15'; ctx.fillRect(817, 0, 6, H);
       } else {
-        drawPrintCard(imgA, 0, 0, W / 2, 920);
-        drawPrintCard(imgB || imgA, W / 2, 0, W / 2, 920);
-        drawMedia(camVideo, 0, 920, W, H - 920, mirrorCam, 1, 0, camFit);
-        ctx.fillStyle = '#facc15'; ctx.fillRect(0, 917, W, 6);
+        drawPrintCard(imgA, 0, 0, 540, 920);
+        drawPrintCard(imgB || imgA, 540, 0, 540, 920);
+        drawCameraSlot(0, 920, 1080, 1000, mirrorCam, camZoom);
+        ctx.fillStyle = '#facc15'; ctx.fillRect(0, 917, 1080, 6);
       }
     } else if (layout === 'pip') {
       drawPrintCard(mediaPrimary, 0, 0, W, H);
-      const pw = isHoriz ? 460 : 360;
-      const ph = isHoriz ? 280 : 520;
-      const px = W - pw - (isHoriz ? 40 : 36);
-      const py = H - ph - (isHoriz ? 40 : 180);
+      const pw = isLand ? 480 : 360;
+      const ph = isLand ? 320 : 520;
+      const px = W - pw - 36;
+      const py = H - ph - (isLand ? 40 : 180);
       ctx.save();
       ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 25;
       ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 26); ctx.clip();
-      drawMedia(camVideo, px, py, pw, ph, mirrorCam, 1, 0, 'cover');
+      drawCameraSlot(px, py, pw, ph, mirrorCam, camZoom);
       ctx.restore();
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 6;
       ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 26); ctx.stroke();
@@ -827,6 +1201,114 @@ Aperte REC para começar a gravar!</div>
     drawBanner();
     requestAnimationFrame(renderLoop);
   }
+
+  // =========================================================
+  // Eyedropper (Tap Green Screen on Canvas to Calibrate Color)
+  // =========================================================
+  function stopColorPick() {
+    pickingColor = false;
+    document.body.classList.remove('picking-color');
+    document.getElementById('pickBanner').classList.remove('show');
+  }
+
+  document.getElementById('btnPickColor').onclick = () => {
+    closeDrawers();
+    pickingColor = true;
+    document.body.classList.add('picking-color');
+    document.getElementById('pickBanner').classList.add('show');
+  };
+  document.getElementById('btnCancelPick').onclick = stopColorPick;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!pickingColor) return;
+    const rect = canvas.getBoundingClientRect();
+    const cx = Math.round((e.clientX - rect.left) * (canvas.width / rect.width));
+    const cy = Math.round((e.clientY - rect.top) * (canvas.height / rect.height));
+    try {
+      const sx = Math.max(0, Math.min(canvas.width - 7, cx - 3));
+      const sy = Math.max(0, Math.min(canvas.height - 7, cy - 3));
+      const data = ctx.getImageData(sx, sy, 7, 7).data;
+      let r = 0, g = 0, b = 0, count = data.length / 4;
+      for (let i = 0; i < data.length; i += 4) {
+        r += data[i]; g += data[i + 1]; b += data[i + 2];
+      }
+      r = Math.round(r / count); g = Math.round(g / count); b = Math.round(b / count);
+      const hex = '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
+      state.chromaColor = hex;
+      state.chromaOn = true;
+      applyUI();
+      saveState();
+    } catch (err) {
+      alert('Não foi possível ler a cor da tela. Use o seletor de cor manual na aba Estúdio.');
+    }
+    stopColorPick();
+    document.getElementById('drawerChroma').classList.add('open');
+  });
+
+  // Chroma Drawer Controls
+  document.getElementById('chkChromaOn').onchange = (e) => {
+    if (e.target.checked && !chromaEngine) {
+      alert('Seu navegador não suporta WebGL para Chroma Key em tempo real.');
+      e.target.checked = false;
+      return;
+    }
+    state.chromaOn = e.target.checked;
+    applyUI(); saveState();
+  };
+
+  document.getElementById('studioBgInput').onchange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const img = new Image();
+    img.onload = () => {
+      studioBgSource = img;
+      studioBgDirty = true;
+      setStudioPreviewFromSource(img);
+      saveStudioBgBlob(file);
+      if (!state.chromaOn && chromaEngine) {
+        state.chromaOn = true;
+        applyUI(); saveState();
+      }
+    };
+    img.src = URL.createObjectURL(file);
+  };
+
+  document.getElementById('btnResetStudioBg').onclick = () => {
+    studioBgSource = createDefaultStudioCanvas();
+    studioBgDirty = true;
+    setStudioPreviewFromSource(studioBgSource);
+    clearStudioBgBlob();
+  };
+
+  document.getElementById('chromaColorInput').oninput = (e) => {
+    state.chromaColor = e.target.value;
+    document.getElementById('chromaHexLabel').textContent = state.chromaColor.toUpperCase();
+    saveState();
+  };
+  document.getElementById('btnResetKeyColor').onclick = () => {
+    state.chromaColor = '#15b842';
+    applyUI(); saveState();
+  };
+
+  // Lighting presets
+  document.getElementById('presetBright').onclick = () => {
+    state.chromaSim = 0.28; state.chromaSmooth = 0.06; state.chromaSpill = 0.55;
+    applyUI(); saveState();
+  };
+  document.getElementById('presetBalanced').onclick = () => {
+    state.chromaSim = 0.36; state.chromaSmooth = 0.08; state.chromaSpill = 0.70;
+    applyUI(); saveState();
+  };
+  document.getElementById('presetShadow').onclick = () => {
+    state.chromaSim = 0.46; state.chromaSmooth = 0.13; state.chromaSpill = 0.85;
+    applyUI(); saveState();
+  };
+
+  document.getElementById('chromaSim').oninput = (e) => { state.chromaSim = parseFloat(e.target.value); applyUI(); saveState(); };
+  document.getElementById('chromaSmooth').oninput = (e) => { state.chromaSmooth = parseFloat(e.target.value); applyUI(); saveState(); };
+  document.getElementById('chromaSpill').oninput = (e) => { state.chromaSpill = parseFloat(e.target.value); applyUI(); saveState(); };
+  document.getElementById('chromaBlur').oninput = (e) => { state.chromaBlur = parseFloat(e.target.value); applyUI(); saveState(); };
+  document.getElementById('chromaBgZoom').oninput = (e) => { state.chromaBgZoom = parseFloat(e.target.value); applyUI(); saveState(); };
 
   // Recording Logic
   async function startRecording() {
@@ -847,39 +1329,22 @@ Aperte REC para começar a gravar!</div>
       tracks.push(...audioDest.stream.getAudioTracks());
     }
     const mixedStream = new MediaStream(tracks);
-    const mimeCandidates = [
-      'video/mp4;codecs=avc1,mp4a.40.2',
-      'video/mp4',
-      'video/webm;codecs=vp8,opus',
-      'video/webm;codecs=vp9,opus',
-      'video/webm'
-    ];
-    const mime = mimeCandidates.find(m => MediaRecorder.isTypeSupported(m)) || 'video/webm';
+    const mime = MediaRecorder.isTypeSupported('video/mp4;codecs=avc1,mp4a.40.2') ? 'video/mp4;codecs=avc1,mp4a.40.2'
+      : MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4'
+      : MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus'
+      : 'video/webm';
 
-    const bps = state.orientation === 'horizontal' ? 8000000 : 6000000;
     chunks = [];
-    recorder = new MediaRecorder(mixedStream, { mimeType: mime, videoBitsPerSecond: bps });
+    recorder = new MediaRecorder(mixedStream, { mimeType: mime, videoBitsPerSecond: 8000000 });
     recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     recorder.onstop = () => {
-      if (lastUrl) URL.revokeObjectURL(lastUrl);
       const blob = new Blob(chunks, { type: mime });
-      lastBlob = blob;
-      lastMime = mime;
-      lastUrl = URL.createObjectURL(blob);
+      const url = URL.createObjectURL(blob);
       const ext = mime.includes('mp4') ? 'mp4' : 'webm';
-      const tag = state.orientation === 'horizontal' ? '16x9' : '9x16';
-      lastFileName = `estudio-pro-${tag}-${Date.now()}.${ext}`;
-
-      const btn = document.getElementById('btnDownload');
-      btn.disabled = false;
-      btn.textContent = '⬇ Baixar Vídeo';
-      const hasNative = !!(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VideoSaver);
-      const sizeMB = (blob.size / (1024 * 1024)).toFixed(1);
-      document.getElementById('saveStatus').textContent = hasNative
-        ? `APK Nativo v2.3 ativo • ${sizeMB} MB (${ext.toUpperCase()})`
-        : `Modo Navegador v2.3 • ${sizeMB} MB (${ext.toUpperCase()})`;
-
-      document.getElementById('previewPlayback').src = lastUrl;
+      const dl = document.getElementById('downloadLink');
+      dl.href = url;
+      dl.download = `estudio-pro-${Date.now()}.${ext}`;
+      document.getElementById('previewPlayback').src = url;
       document.getElementById('exportModal').classList.add('show');
     };
     recorder.start(250);
@@ -899,78 +1364,6 @@ Aperte REC para começar a gravar!</div>
     document.getElementById('recDot').className = 'rec-dot';
   }
 
-  // Download Button (Capacitor Native Plugin + Browser Fallback)
-  document.getElementById('btnDownload').addEventListener('click', async () => {
-    if (!lastBlob || lastBlob.size === 0) {
-      alert('Nenhum vídeo gravado para salvar.');
-      return;
-    }
-
-    const btn = document.getElementById('btnDownload');
-    const statusEl = document.getElementById('saveStatus');
-    const nativeSaver = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VideoSaver;
-
-    if (nativeSaver) {
-      btn.disabled = true;
-      btn.textContent = 'Salvando 0%...';
-      statusEl.textContent = 'Gravando na Galeria...';
-
-      try {
-        await nativeSaver.startSave({ fileName: lastFileName, mimeType: lastMime });
-
-        const CHUNK_SIZE = 512 * 1024;
-        let offset = 0;
-
-        while (offset < lastBlob.size) {
-          const slice = lastBlob.slice(offset, offset + CHUNK_SIZE);
-          const base64Chunk = await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onloadend = () => {
-              const res = reader.result || '';
-              const idx = res.indexOf(',');
-              resolve(idx >= 0 ? res.slice(idx + 1) : res);
-            };
-            reader.onerror = () => reject(new Error('Falha ao ler bloco do vídeo.'));
-            reader.readAsDataURL(slice);
-          });
-
-          await nativeSaver.writeChunk({ data: base64Chunk });
-          offset += CHUNK_SIZE;
-          const pct = Math.min(100, Math.round((offset / lastBlob.size) * 100));
-          btn.textContent = `Salvando ${pct}%...`;
-          await new Promise(r => setTimeout(r, 0));
-        }
-
-        const res = await nativeSaver.finishSave();
-        btn.textContent = '✅ Salvo na Galeria!';
-        statusEl.textContent = `Salvo em ${res?.location || 'Movies/EstudioPro'} (${lastFileName})`;
-      } catch (err) {
-        try { await nativeSaver.cancelSave(); } catch (_) {}
-        btn.textContent = '⬇ Tentar Novamente';
-        statusEl.textContent = 'Erro: ' + (err?.message || err);
-        alert('Erro ao salvar vídeo no APK: ' + (err?.message || err));
-      } finally {
-        btn.disabled = false;
-      }
-      return;
-    }
-
-    // Se estiver dentro de um APK antigo sem o plugin registrado
-    if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) {
-      alert('Plugin VideoSaver não encontrado neste APK. Confira se o main.yml foi atualizado e reinstale o novo app-debug.apk.');
-      return;
-    }
-
-    // Fallback para Google Chrome / Navegador
-    const a = document.createElement('a');
-    a.href = lastUrl;
-    a.download = lastFileName;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    statusEl.textContent = 'Download enviado ao navegador (' + lastFileName + ')';
-  });
-
   document.getElementById('btnRec').onclick = () => isRecording ? stopRecording() : startRecording();
   document.getElementById('btnPause').onclick = () => {
     if (!isRecording || !recorder) return;
@@ -986,25 +1379,18 @@ Aperte REC para começar a gravar!</div>
   };
 
   // Topbar Controls
-  document.getElementById('btnOrient').onclick = () => {
-    if (isRecording) {
-      alert('Pare a gravação antes de alternar entre 9:16 e 16:9.');
-      return;
-    }
-    state.orientation = state.orientation === 'vertical' ? 'horizontal' : 'vertical';
-    applyOrientation(true);
-    saveState();
-  };
-  document.getElementById('btnCamMode').onclick = () => {
+  document.getElementById('btnAspect').onclick = () => {
     if (isRecording) return;
-    state.camMode = state.camMode === 'wide' ? 'fit' : state.camMode === 'fit' ? 'hd' : 'wide';
-    updateCamModeBtn();
-    saveState();
-    initCamera();
+    state.aspect = state.aspect === '9:16' ? '16:9' : '9:16';
+    applyAspect(); saveState();
   };
   document.getElementById('btnCountdown').onclick = (e) => {
     countdownSecs = countdownSecs === 3 ? 5 : countdownSecs === 5 ? 0 : 3;
     e.target.textContent = countdownSecs + 's';
+  };
+  document.getElementById('btnCamZoom').onclick = (e) => {
+    camZoom = camZoom === 1.0 ? 1.15 : camZoom === 1.15 ? 0.85 : camZoom === 0.85 ? 0.75 : 1.0;
+    e.target.textContent = camZoom === 1.0 ? '1x' : camZoom + 'x';
   };
   document.getElementById('btnFlip').onclick = () => {
     facingMode = facingMode === 'user' ? 'environment' : 'user';
@@ -1115,11 +1501,8 @@ Aperte REC para começar a gravar!</div>
     e.target.classList.toggle('on', scrolling);
   };
   document.getElementById('btnResetPos').onclick = () => {
-    const isLand = window.innerWidth > window.innerHeight;
-    prompter.style.left = '50%';
-    prompter.style.top = isLand ? '44px' : '56px';
-    prompter.style.width = isLand ? 'min(68vw, 560px)' : 'min(92vw, 420px)';
-    prompter.style.height = isLand ? '135px' : '190px';
+    prompter.style.left = '50%'; prompter.style.top = '56px';
+    prompter.style.width = 'min(92vw, 380px)'; prompter.style.height = '190px';
     prompter.style.transform = 'translateX(-50%)';
     saveState();
   };
@@ -1167,17 +1550,7 @@ Aperte REC para começar a gravar!</div>
   });
   document.getElementById('prompterResize').addEventListener('pointerdown', e => beginPointer(e, 'resize'));
 
-  // Reajusta camera automaticamente ao virar o celular (evita zoom preso em 16:9)
-  let orientTimer = null;
-  window.addEventListener('resize', clampPrompter);
-  window.addEventListener('orientationchange', () => {
-    setTimeout(clampPrompter, 200);
-    if (!isRecording) {
-      clearTimeout(orientTimer);
-      orientTimer = setTimeout(() => initCamera(), 450);
-    }
-  });
-
+  // PWA Service Worker registration
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
