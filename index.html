@@ -9,12 +9,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Estúdio Pro" />
   <link rel="manifest" href="manifest.json" />
-  <title>Estúdio Pro v2.5 — Teleprompter, React & Estúdio Virtual</title>
+  <title>Estúdio Pro v2.6 — Teleprompter, React & Estúdio Virtual</title>
   <style>
     :root {
       --bg: #09090b;
-      --panel: rgba(15, 15, 20, 0.92);
-      --border: rgba(255, 255, 255, 0.14);
+      --panel: rgba(15, 15, 20, 0.96);
+      --border: rgba(255, 255, 255, 0.16);
       --accent: #ef4444;
       --accent2: #facc15;
       --green: #22c55e;
@@ -43,11 +43,22 @@
       width: 100%; height: auto; max-height: 100%; max-width: 100%; aspect-ratio: 16/9;
     }
 
+    /* Non-blocking Camera Status Banner (replaces annoying alert) */
+    #camBanner {
+      position: fixed; top: calc(env(safe-area-inset-top, 8px) + 50px); left: 10px; right: 10px;
+      z-index: 46; background: rgba(127, 29, 29, 0.95); border: 1px solid #f87171;
+      color: #fff; padding: 10px 12px; border-radius: 12px; font-size: 12px;
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.6);
+    }
+    #camBanner.show { display: flex; }
+    #camBannerMsg { flex: 1; line-height: 1.35; }
+
     /* Eyedropper Picking Banner */
     #pickBanner {
       position: fixed; top: calc(env(safe-area-inset-top, 8px) + 52px); left: 50%;
       transform: translateX(-50%); z-index: 45;
-      background: rgba(34, 197, 94, 0.95); color: #052e16;
+      background: rgba(34, 197, 94, 0.96); color: #052e16;
       padding: 8px 14px; border-radius: 999px; font-size: 12px; font-weight: 800;
       box-shadow: 0 4px 20px rgba(0,0,0,0.6); display: none; align-items: center; gap: 8px;
       white-space: nowrap;
@@ -55,7 +66,7 @@
     #pickBanner.show { display: inline-flex; }
     body.picking-color #stage { cursor: crosshair; }
 
-    /* Top Bar */
+    /* Top Bar (no heavy backdrop-filter for smooth Android WebView FPS) */
     .topbar {
       position: fixed; top: env(safe-area-inset-top, 8px); left: 10px; right: 10px;
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
@@ -64,33 +75,32 @@
     .topbar > * { pointer-events: auto; }
     .pill {
       display: inline-flex; align-items: center; gap: 6px;
-      background: rgba(10, 10, 14, 0.72); backdrop-filter: blur(10px);
+      background: rgba(10, 10, 14, 0.84);
       border: 1px solid var(--border); border-radius: 999px;
       padding: 6px 10px; font-size: 12px; font-weight: 600; color: var(--text);
     }
     .icon-btn {
       min-width: 34px; height: 34px; padding: 0 6px; border-radius: 999px;
-      background: rgba(10, 10, 14, 0.72); backdrop-filter: blur(10px);
+      background: rgba(10, 10, 14, 0.84);
       border: 1px solid var(--border); color: var(--text);
       display: inline-flex; align-items: center; justify-content: center;
       font-size: 12px; font-weight: 700; cursor: pointer;
     }
     .icon-btn.active { background: var(--accent); border-color: var(--accent); }
-    .icon-btn.green-on { background: rgba(34, 197, 94, 0.25); border-color: var(--green); color: var(--green); }
     .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
     .rec-dot.live { background: #ef4444; box-shadow: 0 0 8px #ef4444; animation: pulse 1s infinite; }
     .rec-dot.paused { background: #facc15; }
     @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
 
     /* VU Meter */
-    .vu-wrap { width: 42px; height: 6px; background: rgba(255,255,255,.15); border-radius: 99px; overflow: hidden; }
-    .vu-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #22c55e, #facc15, #ef4444); transition: width 60ms linear; }
+    .vu-wrap { width: 40px; height: 6px; background: rgba(255,255,255,.15); border-radius: 99px; overflow: hidden; }
+    .vu-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #22c55e, #facc15, #ef4444); }
 
     /* Layout Switcher */
     .layouts {
       position: fixed; bottom: calc(env(safe-area-inset-bottom, 10px) + 88px); left: 50%;
       transform: translateX(-50%); display: flex; gap: 4px; z-index: 25;
-      background: rgba(10,10,14,.68); backdrop-filter: blur(10px);
+      background: rgba(10,10,14,.84);
       padding: 4px; border-radius: 999px; border: 1px solid var(--border);
       transition: opacity .2s;
     }
@@ -109,17 +119,17 @@
     }
     .dock-btn {
       display: flex; flex-direction: column; align-items: center; gap: 2px;
-      background: rgba(10,10,14,.74); backdrop-filter: blur(10px);
+      background: rgba(10,10,14,.86);
       border: 1px solid var(--border); color: var(--text);
       border-radius: 13px; padding: 7px 8px; font-size: 10px; font-weight: 600; cursor: pointer;
       min-width: 50px; flex: 1; max-width: 72px;
     }
     .dock-btn .ico { font-size: 15px; line-height: 1.1; }
     .dock-btn.active { border-color: var(--accent2); color: var(--accent2); }
-    .dock-btn.chroma-on { border-color: var(--green); color: #86efac; background: rgba(20, 83, 45, 0.55); }
+    .dock-btn.chroma-on { border-color: var(--green); color: #86efac; background: rgba(20, 83, 45, 0.72); }
     .rec-btn {
       width: 62px; height: 62px; border-radius: 50%; flex-shrink: 0;
-      border: 4px solid #fff; background: rgba(239,68,68,.92);
+      border: 4px solid #fff; background: rgba(239,68,68,.94);
       display: flex; align-items: center; justify-content: center;
       cursor: pointer; transition: transform .15s, background .2s;
       box-shadow: 0 4px 20px rgba(239,68,68,.45);
@@ -131,7 +141,7 @@
     .rec-btn.recording .inner { border-radius: 6px; width: 20px; height: 20px; background: #fff; }
     .pause-btn {
       display: none; width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0;
-      border: 2px solid #fff; background: rgba(15,15,20,.82); color: #fff;
+      border: 2px solid #fff; background: rgba(15,15,20,.9); color: #fff;
       font-size: 15px; align-items: center; justify-content: center; cursor: pointer;
     }
     .pause-btn.show { display: inline-flex; }
@@ -139,42 +149,52 @@
     /* Draggable & Resizable Teleprompter */
     #prompter {
       position: fixed; top: 56px; left: 50%; transform: translateX(-50%);
-      width: min(92vw, 380px); height: 190px;
-      background: rgba(0, 0, 0, 0.58); backdrop-filter: blur(6px);
-      border: 1px solid rgba(255,255,255,0.22); border-radius: 14px;
+      width: min(92vw, 380px); height: 200px;
+      background: rgba(0, 0, 0, 0.62);
+      border: 1px solid rgba(255,255,255,0.24); border-radius: 14px;
       z-index: 28; display: flex; flex-direction: column; overflow: hidden;
       touch-action: none;
     }
     #prompter.hidden { display: none; }
     .prompter-bar {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 5px 8px; background: rgba(255,255,255,0.08);
+      padding: 5px 8px; background: rgba(255,255,255,0.09);
       font-size: 11px; color: #e2e8f0; cursor: move; touch-action: none;
     }
     .prompter-actions { display: flex; align-items: center; gap: 4px; }
+    .spd-badge {
+      font-size: 11px; font-weight: 800; color: var(--accent2);
+      min-width: 20px; text-align: center;
+    }
     .mini-btn {
-      border: 1px solid rgba(255,255,255,.2); background: rgba(0,0,0,.45);
+      border: 1px solid rgba(255,255,255,.22); background: rgba(0,0,0,.55);
       color: #fff; border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 700; cursor: pointer;
     }
     .mini-btn.on { background: var(--green); color: #052e16; border-color: var(--green); }
+    .prompter-body {
+      position: relative; flex: 1; overflow: hidden; display: flex; flex-direction: column;
+    }
     .prompter-viewport {
-      position: relative; flex: 1; overflow-y: auto; padding: 14px 14px 80px;
+      position: relative; flex: 1; overflow-y: auto; padding: 0 14px;
       scrollbar-width: none; -webkit-overflow-scrolling: touch; touch-action: pan-y;
     }
     .prompter-viewport::-webkit-scrollbar { display: none; }
     #prompterText {
       font-size: 20px; line-height: 1.45; font-weight: 700; color: #fff;
-      text-shadow: 0 1px 3px rgba(0,0,0,.9); white-space: pre-wrap; user-select: text;
+      text-shadow: 0 1px 3px rgba(0,0,0,.95); white-space: pre-wrap; user-select: text;
+      padding-top: 105px; padding-bottom: 160px;
     }
     #prompterText.mirrored { transform: scaleX(-1); }
+    /* Guide line stays FIXED in the middle of the prompter window */
     .guide-line {
-      position: absolute; left: 0; right: 0; top: 44%; height: 2px;
-      background: rgba(250, 204, 21, 0.65); pointer-events: none;
+      position: absolute; left: 0; right: 0; top: 46%; height: 2px;
+      background: rgba(250, 204, 21, 0.78); pointer-events: none; z-index: 5;
+      box-shadow: 0 0 6px rgba(250, 204, 21, 0.45);
     }
     .guide-line.off { display: none; }
     .resize-handle {
       position: absolute; right: 0; bottom: 0; width: 24px; height: 24px;
-      cursor: nwse-resize; touch-action: none;
+      cursor: nwse-resize; touch-action: none; z-index: 6;
       background: linear-gradient(135deg, transparent 50%, rgba(255,255,255,.45) 50%);
       border-bottom-right-radius: 14px;
     }
@@ -182,10 +202,10 @@
     /* Slide-Up Drawers */
     .drawer {
       position: fixed; left: 0; right: 0; bottom: 0; max-height: 78vh;
-      background: var(--panel); backdrop-filter: blur(18px);
+      background: var(--panel);
       border-top: 1px solid var(--border); border-radius: 20px 20px 0 0;
       padding: 14px 16px calc(env(safe-area-inset-bottom, 12px) + 16px);
-      z-index: 40; transform: translateY(105%); transition: transform .25s ease;
+      z-index: 40; transform: translateY(105%); transition: transform .22s ease;
       overflow-y: auto;
     }
     .drawer.open { transform: translateY(0); }
@@ -253,7 +273,7 @@
 
     /* Video Export Modal */
     #exportModal {
-      position: fixed; inset: 0; background: rgba(0,0,0,.86); z-index: 60;
+      position: fixed; inset: 0; background: rgba(0,0,0,.88); z-index: 60;
       display: none; align-items: center; justify-content: center; padding: 16px;
     }
     #exportModal.show { display: flex; }
@@ -266,11 +286,17 @@
 </head>
 <body>
 <div id="app">
-  <canvas id="stage" width="1080" height="1920"></canvas>
+  <canvas id="stage" width="720" height="1280"></canvas>
 
   <!-- Hidden Media Sources -->
   <video id="camVideo" playsinline autoplay muted style="display:none"></video>
   <video id="reactVideo" playsinline loop crossorigin="anonymous" style="display:none"></video>
+
+  <!-- Non-blocking Camera Status Banner -->
+  <div id="camBanner">
+    <div id="camBannerMsg">Câmera pausada ou sem permissão.</div>
+    <button class="btn yellow" id="btnRetryCam" style="padding:6px 10px;white-space:nowrap">🔄 Ativar</button>
+  </div>
 
   <!-- Eyedropper Instruction Banner -->
   <div id="pickBanner">
@@ -301,20 +327,23 @@
       <span>✥ Teleprompter (Não grava)</span>
       <div class="prompter-actions">
         <button class="mini-btn" id="btnSpdDown">−</button>
+        <span class="spd-badge" id="spdBadge">12</span>
         <button class="mini-btn" id="btnSpdUp">+</button>
         <button class="mini-btn" id="btnScrollToggle">▶</button>
-        <button class="mini-btn" id="btnResetPos" title="Centralizar no topo">⌖</button>
+        <button class="mini-btn" id="btnResetPos" title="Centralizar e voltar ao início">⌖</button>
       </div>
     </div>
-    <div class="prompter-viewport" id="prompterViewport">
+    <div class="prompter-body">
       <div class="guide-line" id="guideLine"></div>
-      <div id="prompterText">Cole seu roteiro na aba "Roteiro" aqui embaixo!
+      <div class="prompter-viewport" id="prompterViewport">
+        <div id="prompterText">Cole seu roteiro na aba "Roteiro" aqui embaixo!
 
-• Arraste esta caixa pela barra superior para qualquer lugar da tela.
-• Puxe o canto inferior direito para redimensionar.
+• O texto agora começa logo abaixo da linha amarela.
+• Arraste pela barra superior ou redimensione pelo canto inferior direito.
 • Este texto NÃO aparece no vídeo gravado.
 
-Aperte REC para começar a gravar com rolagem automática!</div>
+Aperte REC para gravar com rolagem suave!</div>
+      </div>
     </div>
     <div class="resize-handle" id="prompterResize"></div>
   </div>
@@ -341,14 +370,14 @@ Aperte REC para começar a gravar com rolagem automática!</div>
   <!-- Drawer: Estúdio Virtual (Chroma Key GPU) -->
   <div class="drawer" id="drawerChroma">
     <div class="drawer-head">
-      <span>🟢 Estúdio Virtual (Chroma Key GPU)</span>
+      <span>🟢 Estúdio Virtual (Chroma Key v2.6)</span>
       <button class="btn" onclick="closeDrawers()">Fechar</button>
     </div>
 
     <div class="switch-card" id="chromaSwitchCard">
       <div>
         <div style="font-weight:800;font-size:13px">Projetar Estúdio Virtual ao Vivo</div>
-        <div style="font-size:11px;color:#94a3b8">Remove o pano verde na GPU e já grava no vídeo</div>
+        <div style="font-size:11px;color:#94a3b8">Proteção ativa para rosto, pele e roupas</div>
       </div>
       <input type="checkbox" id="chkChromaOn" style="width:22px;height:22px;accent-color:#22c55e;cursor:pointer" />
     </div>
@@ -366,10 +395,10 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     </div>
 
     <div class="field">
-      <label>Calibrar Cor do Pano Verde <span id="chromaHexLabel">#15B842</span></label>
+      <label>Calibrar Cor do Pano Verde <span id="chromaHexLabel">#1EA63C</span></label>
       <div class="row">
         <button class="btn yellow" id="btnPickColor">🎯 Conta-Gotas (Tocar no Verde)</button>
-        <input type="color" id="chromaColorInput" class="color-chip" value="#15b842" title="Escolher cor manualmente" />
+        <input type="color" id="chromaColorInput" class="color-chip" value="#1ea63c" title="Escolher cor manualmente" />
         <button class="btn" id="btnResetKeyColor">Padrão</button>
       </div>
     </div>
@@ -384,24 +413,34 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     </div>
 
     <div class="field">
-      <label>Tolerância (Remover Verde) <span id="simVal">36%</span></label>
-      <input type="range" id="chromaSim" min="0.05" max="0.65" step="0.01" value="0.36" />
+      <label>Tolerância (Remover Verde) <span id="simVal">32%</span></label>
+      <input type="range" id="chromaSim" min="0.08" max="0.75" step="0.01" value="0.32" />
     </div>
     <div class="field">
-      <label>Suavidade da Borda <span id="smoothVal">8%</span></label>
-      <input type="range" id="chromaSmooth" min="0.01" max="0.30" step="0.01" value="0.08" />
+      <label>Suavidade da Borda <span id="smoothVal">14%</span></label>
+      <input type="range" id="chromaSmooth" min="0.02" max="0.40" step="0.01" value="0.14" />
     </div>
     <div class="field">
-      <label>Despill (Tirar Reflexo Verde do Cabelo/Ombro) <span id="spillVal">70%</span></label>
-      <input type="range" id="chromaSpill" min="0" max="1" step="0.02" value="0.70" />
+      <label>Despill (Tirar Reflexo Verde do Cabelo/Ombro) <span id="spillVal">65%</span></label>
+      <input type="range" id="chromaSpill" min="0" max="1" step="0.02" value="0.65" />
     </div>
     <div class="field">
-      <label>Desfoque do Estúdio (Profundidade de Câmera) <span id="blurVal">15%</span></label>
-      <input type="range" id="chromaBlur" min="0" max="1" step="0.05" value="0.15" />
+      <label>Desfoque do Estúdio <span id="blurVal">10%</span></label>
+      <input type="range" id="chromaBlur" min="0" max="1" step="0.05" value="0.10" />
     </div>
     <div class="field">
       <label>Zoom do Cenário <span id="bgZoomVal">100%</span></label>
       <input type="range" id="chromaBgZoom" min="1.0" max="2.0" step="0.05" value="1.0" />
+    </div>
+    <div class="field">
+      <label>Desempenho / Resolução de Gravação</label>
+      <select id="qualitySelect">
+        <option value="720">HD 720p (Mais fluido — recomendado no celular)</option>
+        <option value="1080">Full HD 1080p (Mais pesado)</option>
+      </select>
+    </div>
+    <div class="field">
+      <button class="btn" id="btnReconnectCam" style="width:100%">🔄 Recarregar Câmera e Microfone</button>
     </div>
   </div>
 
@@ -465,16 +504,16 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       <textarea id="scriptInput" rows="6" placeholder="Cole seu roteiro aqui..."></textarea>
     </div>
     <div class="field">
-      <label>Velocidade de Rolagem <span id="spdVal">35</span></label>
-      <input type="range" id="prompterSpeed" min="10" max="120" value="35" />
+      <label>Velocidade de Rolagem (px/s) <span id="spdVal">12</span></label>
+      <input type="range" id="prompterSpeed" min="1" max="60" step="1" value="12" />
     </div>
     <div class="field">
       <label>Tamanho da Fonte <span id="fontVal">20px</span></label>
       <input type="range" id="prompterFont" min="14" max="38" value="20" />
     </div>
     <div class="field">
-      <label>Opacidade do Fundo <span id="opacVal">58%</span></label>
-      <input type="range" id="prompterOpac" min="0.1" max="0.95" step="0.05" value="0.58" />
+      <label>Opacidade do Fundo <span id="opacVal">62%</span></label>
+      <input type="range" id="prompterOpac" min="0.1" max="0.95" step="0.05" value="0.62" />
     </div>
     <div class="row">
       <label class="btn"><input type="checkbox" id="chkGuide" checked /> Linha-Guia</label>
@@ -523,7 +562,7 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       <h3 style="margin:0 0 6px">🎬 Vídeo Gravado!</h3>
       <video id="previewPlayback" controls playsinline></video>
       <div class="row" style="justify-content:center;margin-top:8px">
-        <a id="downloadLink" class="btn yellow" download="estudio-pro-video.webm" style="text-decoration:none">⬇ Baixar Vídeo</a>
+        <a id="downloadLink" class="btn yellow" download="estudio-pro-video.mp4" style="text-decoration:none">⬇ Baixar Vídeo</a>
         <button class="btn" onclick="document.getElementById('exportModal').classList.remove('show')">Fechar</button>
       </div>
     </div>
@@ -533,13 +572,12 @@ Aperte REC para começar a gravar com rolagem automática!</div>
 <script>
 (() => {
   const canvas = document.getElementById('stage');
-  const ctx = canvas.getContext('2d');
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
+  const ctx = canvas.getContext('2d', { alpha: false });
   const camVideo = document.getElementById('camVideo');
   const reactVideo = document.getElementById('reactVideo');
 
   let camStream = null;
+  let camBusy = false;
   let facingMode = 'user';
   let camZoom = 1.0;
   let layout = 'full';
@@ -557,25 +595,42 @@ Aperte REC para começar a gravar com rolagem automática!</div>
   let recorder = null, chunks = [], isRecording = false, isPaused = false;
   let recStart = 0, pausedAccum = 0, pauseStart = 0, countdownSecs = 3;
 
-  // Prompter state
-  let scrolling = false, lastFrameTime = performance.now();
+  // Prompter state (float accumulator prevents 120Hz integer scrollTop runaway!)
+  let scrolling = false;
+  let scrollPos = 0;
+  let lastFrameTime = performance.now();
+  let lastCanvasDraw = 0;
+  let lastCamTime = -1;
+  const FRAME_INTERVAL = 1000 / 30; // 30 FPS cap = smooth & cool on Android
+
   const prompter = document.getElementById('prompter');
   const viewport = document.getElementById('prompterViewport');
   const prompterText = document.getElementById('prompterText');
 
   const state = {
+    v: 26,
     aspect: '9:16',
-    speed: 35, fontSize: 20, opacity: 0.58, guide: true, mirror: false, autoScroll: true,
-    zoom: 1, posY: 0, frame: true,
-    bannerOn: false, bannerText: 'URGENTE: VEJA O QUE ESTÁ ACONTECENDO EM BRASÍLIA',
-    bannerStyle: 'plantao', bannerPos: 'mid',
-    // Chroma Key & Virtual Studio state
+    quality: '720',
+    speed: 12,
+    fontSize: 20,
+    opacity: 0.62,
+    guide: true,
+    mirror: false,
+    autoScroll: true,
+    zoom: 1,
+    posY: 0,
+    frame: true,
+    bannerOn: false,
+    bannerText: 'URGENTE: VEJA O QUE ESTÁ ACONTECENDO EM BRASÍLIA',
+    bannerStyle: 'plantao',
+    bannerPos: 'mid',
+    // Calibrated Chroma Key v2.6 defaults (with green-dominance guard)
     chromaOn: false,
-    chromaColor: '#15b842',
-    chromaSim: 0.36,
-    chromaSmooth: 0.08,
-    chromaSpill: 0.70,
-    chromaBlur: 0.15,
+    chromaColor: '#1ea63c',
+    chromaSim: 0.32,
+    chromaSmooth: 0.14,
+    chromaSpill: 0.65,
+    chromaBlur: 0.10,
     chromaBgZoom: 1.0
   };
 
@@ -619,7 +674,7 @@ Aperte REC para começar a gravar com rolagem automática!</div>
   }
 
   // =========================================================
-  // Built-in Default Virtual Studio Image (Fallback)
+  // Built-in Default Studio + Pre-blurred Offscreen Cache
   // =========================================================
   function createDefaultStudioCanvas() {
     const c = document.createElement('canvas');
@@ -631,7 +686,6 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     bgGrad.addColorStop(1, '#1b140d');
     g.fillStyle = bgGrad;
     g.fillRect(0, 0, 1280, 720);
-    // Warm amber studio key lights
     const glow1 = g.createRadialGradient(260, 220, 10, 260, 220, 420);
     glow1.addColorStop(0, 'rgba(245, 158, 11, 0.28)');
     glow1.addColorStop(1, 'rgba(245, 158, 11, 0)');
@@ -640,17 +694,33 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     glow2.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
     glow2.addColorStop(1, 'rgba(56, 189, 248, 0)');
     g.fillStyle = glow2; g.fillRect(0, 0, 1280, 720);
-    // Subtle studio wall panels
-    g.strokeStyle = 'rgba(255,255,255,0.06)';
-    g.lineWidth = 3;
-    for (let x = 160; x < 1280; x += 160) {
-      g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 720); g.stroke();
-    }
     return c;
   }
 
   let studioBgSource = createDefaultStudioCanvas();
+  const bgProcessedCanvas = document.createElement('canvas');
   let studioBgDirty = true;
+
+  function rebuildProcessedBg() {
+    if (!studioBgSource) return;
+    const sw = studioBgSource.naturalWidth || studioBgSource.width || 1280;
+    const sh = studioBgSource.naturalHeight || studioBgSource.height || 720;
+    const maxDim = 1280;
+    const scale = Math.min(1, maxDim / Math.max(sw, sh));
+    const pw = Math.max(2, Math.round(sw * scale));
+    const ph = Math.max(2, Math.round(sh * scale));
+    bgProcessedCanvas.width = pw;
+    bgProcessedCanvas.height = ph;
+    const bctx = bgProcessedCanvas.getContext('2d');
+    bctx.clearRect(0, 0, pw, ph);
+    const blurPx = Math.round(state.chromaBlur * 10);
+    bctx.filter = blurPx > 0 ? `blur(${blurPx}px)` : 'none';
+    // Slight overscan when blurring to avoid dark edges
+    const pad = blurPx * 2;
+    bctx.drawImage(studioBgSource, -pad, -pad, pw + pad * 2, ph + pad * 2);
+    bctx.filter = 'none';
+    studioBgDirty = true;
+  }
 
   function setStudioPreviewFromSource(src) {
     const prev = document.getElementById('studioBgPreview');
@@ -661,13 +731,14 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     }
   }
   setStudioPreviewFromSource(studioBgSource);
+  rebuildProcessedBg();
 
   // =========================================================
-  // WebGL Real-Time GPU Chroma Key + Despill + Studio Engine
+  // WebGL GPU Chroma Key v2.6 (YCbCr + Green-Dominance Guard)
   // =========================================================
   const chromaCanvas = document.createElement('canvas');
-  chromaCanvas.width = 1080;
-  chromaCanvas.height = 1920;
+  chromaCanvas.width = 720;
+  chromaCanvas.height = 1280;
   const gl = chromaCanvas.getContext('webgl', {
     alpha: false,
     antialias: false,
@@ -701,8 +772,6 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       uniform float u_bgZoom;
       uniform vec2 u_camUvScale;
       uniform vec2 u_bgUvScale;
-      uniform float u_bgBlur;
-      uniform float u_bgAspect;
 
       vec2 rgb2uv(vec3 c) {
         float cb = -0.168736 * c.r - 0.331264 * c.g + 0.5 * c.b;
@@ -710,33 +779,15 @@ Aperte REC para começar a gravar com rolagem automática!</div>
         return vec2(cb, cr);
       }
 
-      vec3 sampleBg(vec2 uv) {
-        if (u_bgBlur <= 0.005) {
-          return texture2D(u_bg, clamp(uv, 0.0, 1.0)).rgb;
-        }
-        vec2 off = vec2(u_bgBlur * 0.0065, u_bgBlur * 0.0065 * u_bgAspect);
-        vec3 c = texture2D(u_bg, clamp(uv, 0.0, 1.0)).rgb * 0.25;
-        c += texture2D(u_bg, clamp(uv + vec2( off.x, 0.0), 0.0, 1.0)).rgb * 0.125;
-        c += texture2D(u_bg, clamp(uv + vec2(-off.x, 0.0), 0.0, 1.0)).rgb * 0.125;
-        c += texture2D(u_bg, clamp(uv + vec2(0.0,  off.y), 0.0, 1.0)).rgb * 0.125;
-        c += texture2D(u_bg, clamp(uv + vec2(0.0, -off.y), 0.0, 1.0)).rgb * 0.125;
-        c += texture2D(u_bg, clamp(uv + vec2( off.x,  off.y), 0.0, 1.0)).rgb * 0.0625;
-        c += texture2D(u_bg, clamp(uv + vec2(-off.x,  off.y), 0.0, 1.0)).rgb * 0.0625;
-        c += texture2D(u_bg, clamp(uv + vec2( off.x, -off.y), 0.0, 1.0)).rgb * 0.0625;
-        c += texture2D(u_bg, clamp(uv + vec2(-off.x, -off.y), 0.0, 1.0)).rgb * 0.0625;
-        return c;
-      }
-
       void main() {
         vec2 bgUv = (v_texCoord - 0.5) * (u_bgUvScale / max(u_bgZoom, 0.1)) + 0.5;
-        vec3 bgColor = sampleBg(bgUv);
+        vec3 bgColor = texture2D(u_bg, clamp(bgUv, 0.0, 1.0)).rgb;
 
         vec2 camUv = (v_texCoord - 0.5) * (u_camUvScale / max(u_camZoom, 0.1)) + 0.5;
         if (u_mirrorCam > 0.5) {
           camUv.x = 1.0 - camUv.x;
         }
 
-        // If zoomed out past camera frame, show virtual studio cleanly
         if (camUv.x < 0.0 || camUv.x > 1.0 || camUv.y < 0.0 || camUv.y > 1.0) {
           gl_FragColor = vec4(bgColor, 1.0);
           return;
@@ -744,24 +795,39 @@ Aperte REC para começar a gravar com rolagem automática!</div>
 
         vec3 camColor = texture2D(u_cam, camUv).rgb;
 
-        // YCbCr Chroma Key (robust to shadows and folds on the green cloth)
+        // 1. Brightness-compensated YCbCr distance (handles green shadows & folds)
         vec2 camUV = rgb2uv(camColor);
         vec2 keyUV = rgb2uv(u_keyColor);
-        float chromaDist = distance(camUV, keyUV);
+        float cLuma = dot(camColor, vec3(0.299, 0.587, 0.114));
+        float kLuma = dot(u_keyColor, vec3(0.299, 0.587, 0.114));
+        float normFactor = clamp(kLuma / max(cLuma, 0.08), 0.35, 2.2);
 
-        float baseMask = chromaDist - u_similarity;
-        float alpha = clamp(baseMask / max(u_smoothness, 0.002), 0.0, 1.0);
+        float distRaw = distance(camUV, keyUV);
+        float distNorm = distance(camUV * normFactor, keyUV);
+        float chromaDist = min(distRaw, distNorm * 0.85 + distRaw * 0.15);
+
+        float simUv = u_similarity * 0.42;
+        float smoothUv = max(u_smoothness * 0.32, 0.01);
+        float uvAlpha = clamp((chromaDist - simUv) / smoothUv, 0.0, 1.0);
+
+        // 2. Green-Dominance Guard: ONLY pixels where Green genuinely exceeds Red & Blue
+        //    can be keyed out. Skin, lips, hair, eyes, white/black/gray clothes stay 100% solid!
+        float maxRB = max(camColor.r, camColor.b);
+        float greenExcess = camColor.g - maxRB;
+        float relGreen = greenExcess / max(cLuma, 0.06);
+        float greenGate = clamp((relGreen - 0.07) / 0.17, 0.0, 1.0);
+
+        float alpha = 1.0 - (1.0 - uvAlpha) * greenGate;
         alpha = alpha * alpha * (3.0 - 2.0 * alpha);
 
-        // Despill: removes green bounce light from hair, skin and shoulders
-        float edgeZone = 1.0 - clamp(baseMask / max(u_smoothness * 2.6 + 0.06, 0.002), 0.0, 1.0);
-        float maxRB = max(camColor.r, camColor.b);
-        float greenExcess = max(0.0, camColor.g - maxRB);
-        float spillFactor = u_spill * (0.45 + 0.55 * edgeZone);
+        // 3. Despill: neutralizes green light bounce on hair, skin and shoulders
+        float spillExcess = max(0.0, greenExcess);
+        float edgeZone = 1.0 - clamp((chromaDist - simUv) / (smoothUv * 2.5 + 0.06), 0.0, 1.0);
+        float spillFactor = u_spill * (0.40 + 0.60 * edgeZone);
         vec3 despilled = camColor;
-        despilled.g -= greenExcess * spillFactor;
-        despilled.r += greenExcess * spillFactor * 0.14;
-        despilled.b += greenExcess * spillFactor * 0.08;
+        despilled.g -= spillExcess * spillFactor;
+        despilled.r += spillExcess * spillFactor * 0.14;
+        despilled.b += spillExcess * spillFactor * 0.08;
 
         vec3 outColor = mix(bgColor, clamp(despilled, 0.0, 1.0), alpha);
         gl_FragColor = vec4(outColor, 1.0);
@@ -826,9 +892,7 @@ Aperte REC para começar a gravar com rolagem automática!</div>
         uCamZoom: gl.getUniformLocation(prog, 'u_camZoom'),
         uBgZoom: gl.getUniformLocation(prog, 'u_bgZoom'),
         uCamUvScale: gl.getUniformLocation(prog, 'u_camUvScale'),
-        uBgUvScale: gl.getUniformLocation(prog, 'u_bgUvScale'),
-        uBgBlur: gl.getUniformLocation(prog, 'u_bgBlur'),
-        uBgAspect: gl.getUniformLocation(prog, 'u_bgAspect')
+        uBgUvScale: gl.getUniformLocation(prog, 'u_bgUvScale')
       };
     }
   }
@@ -857,21 +921,23 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       gl.viewport(0, 0, targetW, targetH);
     }
 
-    // Upload camera frame to GPU
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, chromaEngine.camTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, camVideo);
+    // Upload camera texture only when a new video frame arrived
+    if (camVideo.currentTime !== lastCamTime) {
+      lastCamTime = camVideo.currentTime;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, chromaEngine.camTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, camVideo);
+    }
 
-    // Upload studio background only when changed
-    if (studioBgDirty && studioBgSource) {
+    if (studioBgDirty && bgProcessedCanvas.width) {
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, chromaEngine.bgTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, studioBgSource);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bgProcessedCanvas);
       studioBgDirty = false;
     }
 
-    const bgW = studioBgSource.naturalWidth || studioBgSource.width || 1280;
-    const bgH = studioBgSource.naturalHeight || studioBgSource.height || 720;
+    const bgW = bgProcessedCanvas.width || 1280;
+    const bgH = bgProcessedCanvas.height || 720;
     const camUvScale = calcCoverUvScale(camVideo.videoWidth, camVideo.videoHeight, targetW, targetH);
     const bgUvScale = calcCoverUvScale(bgW, bgH, targetW, targetH);
     const keyRgb = hexToRgbNorm(state.chromaColor);
@@ -885,17 +951,14 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     gl.uniform1f(chromaEngine.uBgZoom, state.chromaBgZoom);
     gl.uniform2f(chromaEngine.uCamUvScale, camUvScale[0], camUvScale[1]);
     gl.uniform2f(chromaEngine.uBgUvScale, bgUvScale[0], bgUvScale[1]);
-    gl.uniform1f(chromaEngine.uBgBlur, state.chromaBlur);
-    gl.uniform1f(chromaEngine.uBgAspect, bgW / bgH);
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     return true;
   }
 
-  // Load saved settings (compatible with v2.0 storage)
+  // Load saved settings with migration from v2.5
   try {
     const saved = JSON.parse(localStorage.getItem('estudioPro_v2') || '{}');
-    Object.assign(state, saved);
     if (saved.script) {
       document.getElementById('scriptInput').value = saved.script;
       prompterText.textContent = saved.script;
@@ -909,6 +972,21 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       prompter.style.height = saved.pBox.height;
       prompter.style.transform = 'none';
     }
+    // Keep safe user preferences; reset old v2.5 chroma/speed defaults if migrating
+    if (saved.v === 26) {
+      Object.assign(state, saved);
+    } else {
+      if (saved.aspect) state.aspect = saved.aspect;
+      if (saved.fontSize) state.fontSize = saved.fontSize;
+      if (saved.opacity) state.opacity = saved.opacity;
+      if (typeof saved.guide === 'boolean') state.guide = saved.guide;
+      if (typeof saved.mirror === 'boolean') state.mirror = saved.mirror;
+      if (typeof saved.autoScroll === 'boolean') state.autoScroll = saved.autoScroll;
+      if (typeof saved.bannerOn === 'boolean') state.bannerOn = saved.bannerOn;
+      if (saved.bannerText) state.bannerText = saved.bannerText;
+      if (saved.bannerStyle) state.bannerStyle = saved.bannerStyle;
+      if (saved.bannerPos) state.bannerPos = saved.bannerPos;
+    }
   } catch (e) {}
 
   // Restore saved Studio Background from IndexedDB
@@ -917,8 +995,8 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     const img = new Image();
     img.onload = () => {
       studioBgSource = img;
-      studioBgDirty = true;
       setStudioPreviewFromSource(img);
+      rebuildProcessedBg();
     };
     img.src = URL.createObjectURL(blob);
   });
@@ -928,16 +1006,27 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       const rect = prompter.getBoundingClientRect();
       localStorage.setItem('estudioPro_v2', JSON.stringify({
         ...state,
+        v: 26,
         script: document.getElementById('scriptInput').value,
         pBox: { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' }
       }));
     } catch (e) {}
   }
 
+  // Keep text starting cleanly BELOW the yellow middle guide line
+  function updatePrompterPadding() {
+    const h = viewport.clientHeight || 160;
+    prompterText.style.paddingTop = Math.round(h * 0.56) + 'px';
+    prompterText.style.paddingBottom = Math.round(h * 0.85) + 'px';
+  }
+
   function applyAspect() {
     const isLand = state.aspect === '16:9';
-    canvas.width = isLand ? 1920 : 1080;
-    canvas.height = isLand ? 1080 : 1920;
+    const isFHD = state.quality === '1080';
+    const longSide = isFHD ? 1920 : 1280;
+    const shortSide = isFHD ? 1080 : 720;
+    canvas.width = isLand ? longSide : shortSide;
+    canvas.height = isLand ? shortSide : longSide;
     document.body.classList.toggle('landscape', isLand);
     document.getElementById('btnAspect').textContent = state.aspect;
   }
@@ -946,6 +1035,7 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     applyAspect();
     document.getElementById('prompterSpeed').value = state.speed;
     document.getElementById('spdVal').textContent = state.speed;
+    document.getElementById('spdBadge').textContent = state.speed;
     document.getElementById('prompterFont').value = state.fontSize;
     document.getElementById('fontVal').textContent = state.fontSize + 'px';
     prompterText.style.fontSize = state.fontSize + 'px';
@@ -961,8 +1051,8 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     document.getElementById('bannerText').value = state.bannerText;
     document.getElementById('bannerStyle').value = state.bannerStyle;
     document.getElementById('bannerPos').value = state.bannerPos;
+    document.getElementById('qualitySelect').value = state.quality;
 
-    // Chroma UI sync
     document.getElementById('chkChromaOn').checked = state.chromaOn;
     document.getElementById('chromaSwitchCard').classList.toggle('on', state.chromaOn);
     document.getElementById('btnDockChroma').classList.toggle('chroma-on', state.chromaOn);
@@ -978,36 +1068,101 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     document.getElementById('blurVal').textContent = Math.round(state.chromaBlur * 100) + '%';
     document.getElementById('chromaBgZoom').value = state.chromaBgZoom;
     document.getElementById('bgZoomVal').textContent = Math.round(state.chromaBgZoom * 100) + '%';
+    updatePrompterPadding();
   }
   applyUI();
 
-  // Camera + Audio init
+  // =========================================================
+  // Reliable Camera + Audio Init (Non-blocking, Android-safe)
+  // =========================================================
+  function showCamBanner(msg) {
+    document.getElementById('camBannerMsg').textContent = msg;
+    document.getElementById('camBanner').classList.add('show');
+  }
+  function hideCamBanner() {
+    document.getElementById('camBanner').classList.remove('show');
+  }
+
   async function initCamera() {
-    if (camStream) camStream.getTracks().forEach(t => t.stop());
-    try {
-      camStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode,
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
-          frameRate: { ideal: 30 }
-        },
-        audio: { echoCancellation: true, noiseSuppression: true }
-      });
-      camVideo.srcObject = camStream;
-      await camVideo.play();
-      setupAudio();
-    } catch (err) {
-      alert('Permita acesso à câmera e ao microfone. Se abriu como arquivo local no Android, hospede via HTTPS ou rode dentro do APK/servidor local para liberar a câmera.');
+    if (camBusy) return;
+    camBusy = true;
+    hideCamBanner();
+
+    if (camStream) {
+      camStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+      camStream = null;
+      camVideo.srcObject = null;
+      // Wait for Android camera hardware to release cleanly before reopening
+      await new Promise(r => setTimeout(r, 260));
     }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showCamBanner('Navegador/WebView sem API de câmera (use HTTPS ou APK com WebChromeClient).');
+      camBusy = false;
+      return;
+    }
+
+    const wantW = state.quality === '1080' ? 1920 : 1280;
+    const wantH = state.quality === '1080' ? 1080 : 720;
+    const attempts = [
+      { video: { facingMode, width: { ideal: wantW }, height: { ideal: wantH }, frameRate: { ideal: 30, max: 30 } }, audio: { echoCancellation: true, noiseSuppression: true } },
+      { video: { facingMode }, audio: true },
+      { video: { facingMode }, audio: false }
+    ];
+
+    let lastErr = null;
+    for (let i = 0; i < attempts.length; i++) {
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia(attempts[i]);
+        if (i === 2) {
+          showCamBanner('Câmera ativa sem microfone. Libere o Microfone nas Permissões do app no Android.');
+        }
+        break;
+      } catch (err) {
+        lastErr = err;
+        if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+          break;
+        }
+        await new Promise(r => setTimeout(r, 220));
+      }
+    }
+
+    if (!camStream) {
+      const code = lastErr ? lastErr.name : 'Erro';
+      if (code === 'NotAllowedError' || code === 'PermissionDeniedError') {
+        showCamBanner('Permissão negada pelo sistema. Abra Configurações do Android → Apps → Estúdio Pro → Permissões e ative Câmera e Microfone.');
+      } else {
+        showCamBanner(`Câmera ocupada (${code}). Toque em "Ativar" para reconectar.`);
+      }
+      camBusy = false;
+      return;
+    }
+
+    camVideo.srcObject = camStream;
+    camVideo.muted = true;
+    try {
+      await camVideo.play();
+    } catch (e) {
+      // Autoplay blocked without tap; will resume on first touch
+      showCamBanner('Toque em "Ativar" para iniciar o vídeo da câmera.');
+    }
+
+    try {
+      setupAudio();
+    } catch (e) {}
+
+    lastCamTime = -1;
+    camBusy = false;
   }
 
   function setupAudio() {
     if (!audioCtx) {
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
       audioDest = audioCtx.createMediaStreamDestination();
       analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 256;
+      analyser.fftSize = 128;
       vuData = new Uint8Array(analyser.frequencyBinCount);
     }
     if (micSource) try { micSource.disconnect(); } catch (e) {}
@@ -1025,6 +1180,23 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       reactGain.connect(audioCtx.destination);
     }
   }
+
+  // Wake camera/audio smoothly on first touch or when returning from Android Settings
+  document.addEventListener('pointerdown', () => {
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    if (camStream && camVideo.paused) camVideo.play().then(hideCamBanner).catch(() => {});
+  }, { passive: true });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      const tracksDead = !camStream || camStream.getVideoTracks().every(t => t.readyState !== 'live');
+      if (tracksDead) initCamera();
+      else if (camVideo.paused) camVideo.play().catch(() => {});
+    }
+  });
+
+  document.getElementById('btnRetryCam').onclick = () => initCamera();
+  document.getElementById('btnReconnectCam').onclick = () => { closeDrawers(); initCamera(); };
 
   // Drawing Helpers
   function drawCover(src, dx, dy, dw, dh, mirror = false, zoom = 1, offsetY = 0) {
@@ -1057,43 +1229,38 @@ Aperte REC para começar a gravar com rolagem automática!</div>
   }
 
   function drawPrintCard(src, x, y, w, h) {
+    const sc = canvas.width / 1080;
     if (!src) {
       ctx.fillStyle = '#18181b';
       ctx.fillRect(x, y, w, h);
       ctx.fillStyle = '#71717a';
-      ctx.font = 'bold 34px sans-serif';
+      ctx.font = `bold ${Math.round(30 * sc)}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.fillText('Adicione um Print ou Vídeo na aba Mídia', x + w / 2, y + h / 2);
       return;
     }
     if (state.frame) {
-      const pad = 26, r = 28;
+      const pad = Math.round(22 * sc), r = Math.round(24 * sc);
       const fx = x + pad, fy = y + pad, fw = w - pad * 2, fh = h - pad * 2;
       ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.65)'; ctx.shadowBlur = 28; ctx.shadowOffsetY = 10;
-      ctx.beginPath();
-      ctx.roundRect(fx, fy, fw, fh, r);
-      ctx.fillStyle = '#000'; ctx.fill();
-      ctx.restore();
-      ctx.save();
       ctx.beginPath(); ctx.roundRect(fx, fy, fw, fh, r); ctx.clip();
-      drawCover(src, fx, fy, fw, fh, false, state.zoom, state.posY);
+      drawCover(src, fx, fy, fw, fh, false, state.zoom, state.posY * sc);
       ctx.restore();
-      ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = Math.max(2, Math.round(3 * sc));
       ctx.beginPath(); ctx.roundRect(fx, fy, fw, fh, r); ctx.stroke();
     } else {
-      drawCover(src, x, y, w, h, false, state.zoom, state.posY);
+      drawCover(src, x, y, w, h, false, state.zoom, state.posY * sc);
     }
   }
 
   function drawBanner() {
     if (!state.bannerOn || !state.bannerText.trim()) return;
     const isLand = state.aspect === '16:9';
+    const sc = (isLand ? canvas.height : canvas.width) / 1080;
     const text = state.bannerText.trim().toUpperCase();
-    const padX = 36, maxW = canvas.width - (isLand ? 240 : 80);
-    ctx.font = isLand
-      ? '900 38px -apple-system, BlinkMacSystemFont, sans-serif'
-      : '900 42px -apple-system, BlinkMacSystemFont, sans-serif';
+    const padX = Math.round(32 * sc);
+    const maxW = canvas.width - Math.round((isLand ? 220 : 80) * sc);
+    ctx.font = `900 ${Math.round((isLand ? 38 : 42) * sc)}px -apple-system, BlinkMacSystemFont, sans-serif`;
     const words = text.split(' ');
     let lines = [], cur = '';
     for (const w of words) {
@@ -1104,101 +1271,127 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     if (cur) lines.push(cur);
     lines = lines.slice(0, 3);
 
-    const lineH = isLand ? 48 : 54, boxH = lines.length * lineH + 34;
+    const lineH = Math.round((isLand ? 48 : 54) * sc);
+    const boxH = lines.length * lineH + Math.round(30 * sc);
     let y = canvas.height / 2 - boxH / 2;
-    if (state.bannerPos === 'top') y = isLand ? 48 : 140;
-    if (state.bannerPos === 'bottom') y = canvas.height - boxH - (isLand ? 48 : 220);
+    if (state.bannerPos === 'top') y = Math.round((isLand ? 48 : 140) * sc);
+    if (state.bannerPos === 'bottom') y = canvas.height - boxH - Math.round((isLand ? 48 : 220) * sc);
 
     let bg = '#dc2626', fg = '#ffffff', border = '#facc15';
     if (state.bannerStyle === 'impacto') { bg = '#facc15'; fg = '#09090b'; border = '#09090b'; }
     if (state.bannerStyle === 'clean') { bg = 'rgba(9,9,11,0.92)'; fg = '#facc15'; border = '#facc15'; }
 
     const bx = (canvas.width - maxW) / 2;
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 20;
     ctx.fillStyle = bg;
-    ctx.beginPath(); ctx.roundRect(bx, y, maxW, boxH, 18); ctx.fill();
-    ctx.lineWidth = 5; ctx.strokeStyle = border; ctx.stroke();
-    ctx.restore();
+    ctx.beginPath(); ctx.roundRect(bx, y, maxW, boxH, Math.round(16 * sc)); ctx.fill();
+    ctx.lineWidth = Math.max(2, Math.round(4 * sc)); ctx.strokeStyle = border; ctx.stroke();
 
     ctx.fillStyle = fg;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     lines.forEach((ln, i) => {
-      ctx.fillText(ln, canvas.width / 2, y + 17 + lineH * (i + 0.5));
+      ctx.fillText(ln, canvas.width / 2, y + Math.round(15 * sc) + lineH * (i + 0.5));
     });
   }
 
+  // Sync float scrollPos when user drags text manually
+  viewport.addEventListener('scroll', () => {
+    if (Math.abs(viewport.scrollTop - scrollPos) > 2) {
+      scrollPos = viewport.scrollTop;
+    }
+  }, { passive: true });
+
   function renderLoop(now) {
-    const dt = (now - lastFrameTime) / 1000;
+    const dt = Math.min(0.1, Math.max(0, (now - lastFrameTime) / 1000));
     lastFrameTime = now;
 
+    // Ultra-smooth subpixel teleprompter scrolling (immune to 120Hz rounding!)
     if (scrolling && !isPaused) {
-      viewport.scrollTop += state.speed * dt;
-    }
-
-    if (analyser && vuData) {
-      analyser.getByteFrequencyData(vuData);
-      let sum = 0;
-      for (let i = 0; i < vuData.length; i++) sum += vuData[i];
-      const pct = Math.min(100, (sum / vuData.length) * 1.4);
-      document.getElementById('vuFill').style.width = pct + '%';
-    }
-
-    if (isRecording && !isPaused) {
-      const elapsed = Math.floor((Date.now() - recStart - pausedAccum) / 1000);
-      const m = String(Math.floor(elapsed / 60)).padStart(2, '0');
-      const s = String(elapsed % 60).padStart(2, '0');
-      document.getElementById('timer').textContent = `${m}:${s}`;
-    }
-
-    const W = canvas.width, H = canvas.height;
-    const isLand = state.aspect === '16:9';
-    ctx.fillStyle = '#09090b';
-    ctx.fillRect(0, 0, W, H);
-    const mirrorCam = facingMode === 'user';
-    const mediaPrimary = hasReactVideo ? reactVideo : imgA;
-
-    if (layout === 'full') {
-      drawCameraSlot(0, 0, W, H, mirrorCam, camZoom);
-    } else if (layout === 'split') {
-      if (isLand) {
-        drawPrintCard(mediaPrimary, 0, 0, W / 2, H);
-        drawCameraSlot(W / 2, 0, W / 2, H, mirrorCam, camZoom);
-        ctx.fillStyle = '#facc15'; ctx.fillRect(W / 2 - 3, 0, 6, H);
-      } else {
-        drawPrintCard(mediaPrimary, 0, 0, W, H / 2);
-        drawCameraSlot(0, H / 2, W, H / 2, mirrorCam, camZoom);
-        ctx.fillStyle = '#facc15'; ctx.fillRect(0, H / 2 - 3, W, 6);
+      scrollPos += state.speed * dt;
+      const maxScroll = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+      if (scrollPos >= maxScroll) {
+        scrollPos = maxScroll;
+        scrolling = false;
+        const btn = document.getElementById('btnScrollToggle');
+        btn.textContent = '▶';
+        btn.classList.remove('on');
       }
-    } else if (layout === 'double') {
-      if (isLand) {
-        drawPrintCard(imgA, 0, 0, 820, H / 2);
-        drawPrintCard(imgB || imgA, 0, H / 2, 820, H / 2);
-        drawCameraSlot(820, 0, W - 820, H, mirrorCam, camZoom);
-        ctx.fillStyle = '#facc15'; ctx.fillRect(817, 0, 6, H);
-      } else {
-        drawPrintCard(imgA, 0, 0, 540, 920);
-        drawPrintCard(imgB || imgA, 540, 0, 540, 920);
-        drawCameraSlot(0, 920, 1080, 1000, mirrorCam, camZoom);
-        ctx.fillStyle = '#facc15'; ctx.fillRect(0, 917, 1080, 6);
+      const intTarget = Math.floor(scrollPos);
+      if (viewport.scrollTop !== intTarget) {
+        viewport.scrollTop = intTarget;
       }
-    } else if (layout === 'pip') {
-      drawPrintCard(mediaPrimary, 0, 0, W, H);
-      const pw = isLand ? 480 : 360;
-      const ph = isLand ? 320 : 520;
-      const px = W - pw - 36;
-      const py = H - ph - (isLand ? 40 : 180);
-      ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 25;
-      ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 26); ctx.clip();
-      drawCameraSlot(px, py, pw, ph, mirrorCam, camZoom);
-      ctx.restore();
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = 6;
-      ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 26); ctx.stroke();
     }
 
-    drawBanner();
+    // Cap heavy video/canvas redraw to 30 FPS
+    if (now - lastCanvasDraw >= FRAME_INTERVAL) {
+      lastCanvasDraw = now;
+
+      if (analyser && vuData) {
+        analyser.getByteFrequencyData(vuData);
+        let sum = 0;
+        for (let i = 0; i < vuData.length; i++) sum += vuData[i];
+        const pct = Math.min(100, (sum / vuData.length) * 1.4);
+        document.getElementById('vuFill').style.width = pct + '%';
+      }
+
+      if (isRecording && !isPaused) {
+        const elapsed = Math.floor((Date.now() - recStart - pausedAccum) / 1000);
+        const m = String(Math.floor(elapsed / 60)).padStart(2, '0');
+        const s = String(elapsed % 60).padStart(2, '0');
+        document.getElementById('timer').textContent = `${m}:${s}`;
+      }
+
+      const W = canvas.width, H = canvas.height;
+      const isLand = state.aspect === '16:9';
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(0, 0, W, H);
+      const mirrorCam = facingMode === 'user';
+      const mediaPrimary = hasReactVideo ? reactVideo : imgA;
+
+      if (layout === 'full') {
+        drawCameraSlot(0, 0, W, H, mirrorCam, camZoom);
+      } else if (layout === 'split') {
+        if (isLand) {
+          drawPrintCard(mediaPrimary, 0, 0, W / 2, H);
+          drawCameraSlot(W / 2, 0, W / 2, H, mirrorCam, camZoom);
+          ctx.fillStyle = '#facc15'; ctx.fillRect(W / 2 - 2, 0, 4, H);
+        } else {
+          drawPrintCard(mediaPrimary, 0, 0, W, H / 2);
+          drawCameraSlot(0, H / 2, W, H / 2, mirrorCam, camZoom);
+          ctx.fillStyle = '#facc15'; ctx.fillRect(0, H / 2 - 2, W, 4);
+        }
+      } else if (layout === 'double') {
+        if (isLand) {
+          const splitX = Math.round(W * 0.43);
+          drawPrintCard(imgA, 0, 0, splitX, H / 2);
+          drawPrintCard(imgB || imgA, 0, H / 2, splitX, H / 2);
+          drawCameraSlot(splitX, 0, W - splitX, H, mirrorCam, camZoom);
+          ctx.fillStyle = '#facc15'; ctx.fillRect(splitX - 2, 0, 4, H);
+        } else {
+          const splitY = Math.round(H * 0.48);
+          drawPrintCard(imgA, 0, 0, W / 2, splitY);
+          drawPrintCard(imgB || imgA, W / 2, 0, W / 2, splitY);
+          drawCameraSlot(0, splitY, W, H - splitY, mirrorCam, camZoom);
+          ctx.fillStyle = '#facc15'; ctx.fillRect(0, splitY - 2, W, 4);
+        }
+      } else if (layout === 'pip') {
+        drawPrintCard(mediaPrimary, 0, 0, W, H);
+        const pw = Math.round(W * (isLand ? 0.25 : 0.34));
+        const ph = Math.round(H * (isLand ? 0.30 : 0.27));
+        const margin = Math.round(W * 0.03);
+        const px = W - pw - margin;
+        const py = H - ph - Math.round(H * (isLand ? 0.04 : 0.10));
+        ctx.save();
+        ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 18); ctx.clip();
+        drawCameraSlot(px, py, pw, ph, mirrorCam, camZoom);
+        ctx.restore();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 18); ctx.stroke();
+      }
+
+      drawBanner();
+    }
+
     requestAnimationFrame(renderLoop);
   }
 
@@ -1239,7 +1432,7 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       applyUI();
       saveState();
     } catch (err) {
-      alert('Não foi possível ler a cor da tela. Use o seletor de cor manual na aba Estúdio.');
+      showCamBanner('Use o seletor de cor manual na aba Estúdio.');
     }
     stopColorPick();
     document.getElementById('drawerChroma').classList.add('open');
@@ -1248,7 +1441,7 @@ Aperte REC para começar a gravar com rolagem automática!</div>
   // Chroma Drawer Controls
   document.getElementById('chkChromaOn').onchange = (e) => {
     if (e.target.checked && !chromaEngine) {
-      alert('Seu navegador não suporta WebGL para Chroma Key em tempo real.');
+      showCamBanner('WebGL indisponível neste dispositivo para Chroma Key.');
       e.target.checked = false;
       return;
     }
@@ -1262,8 +1455,8 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     const img = new Image();
     img.onload = () => {
       studioBgSource = img;
-      studioBgDirty = true;
       setStudioPreviewFromSource(img);
+      rebuildProcessedBg();
       saveStudioBgBlob(file);
       if (!state.chromaOn && chromaEngine) {
         state.chromaOn = true;
@@ -1275,8 +1468,8 @@ Aperte REC para começar a gravar com rolagem automática!</div>
 
   document.getElementById('btnResetStudioBg').onclick = () => {
     studioBgSource = createDefaultStudioCanvas();
-    studioBgDirty = true;
     setStudioPreviewFromSource(studioBgSource);
+    rebuildProcessedBg();
     clearStudioBgBlob();
   };
 
@@ -1286,29 +1479,36 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     saveState();
   };
   document.getElementById('btnResetKeyColor').onclick = () => {
-    state.chromaColor = '#15b842';
+    state.chromaColor = '#1ea63c';
     applyUI(); saveState();
   };
 
-  // Lighting presets
   document.getElementById('presetBright').onclick = () => {
-    state.chromaSim = 0.28; state.chromaSmooth = 0.06; state.chromaSpill = 0.55;
+    state.chromaSim = 0.24; state.chromaSmooth = 0.10; state.chromaSpill = 0.55;
     applyUI(); saveState();
   };
   document.getElementById('presetBalanced').onclick = () => {
-    state.chromaSim = 0.36; state.chromaSmooth = 0.08; state.chromaSpill = 0.70;
+    state.chromaSim = 0.32; state.chromaSmooth = 0.14; state.chromaSpill = 0.65;
     applyUI(); saveState();
   };
   document.getElementById('presetShadow').onclick = () => {
-    state.chromaSim = 0.46; state.chromaSmooth = 0.13; state.chromaSpill = 0.85;
+    state.chromaSim = 0.48; state.chromaSmooth = 0.18; state.chromaSpill = 0.80;
     applyUI(); saveState();
   };
 
   document.getElementById('chromaSim').oninput = (e) => { state.chromaSim = parseFloat(e.target.value); applyUI(); saveState(); };
   document.getElementById('chromaSmooth').oninput = (e) => { state.chromaSmooth = parseFloat(e.target.value); applyUI(); saveState(); };
   document.getElementById('chromaSpill').oninput = (e) => { state.chromaSpill = parseFloat(e.target.value); applyUI(); saveState(); };
-  document.getElementById('chromaBlur').oninput = (e) => { state.chromaBlur = parseFloat(e.target.value); applyUI(); saveState(); };
+  document.getElementById('chromaBlur').oninput = (e) => {
+    state.chromaBlur = parseFloat(e.target.value);
+    applyUI(); rebuildProcessedBg(); saveState();
+  };
   document.getElementById('chromaBgZoom').oninput = (e) => { state.chromaBgZoom = parseFloat(e.target.value); applyUI(); saveState(); };
+  document.getElementById('qualitySelect').onchange = (e) => {
+    if (isRecording) return;
+    state.quality = e.target.value;
+    applyAspect(); saveState(); initCamera();
+  };
 
   // Recording Logic
   async function startRecording() {
@@ -1335,7 +1535,8 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       : 'video/webm';
 
     chunks = [];
-    recorder = new MediaRecorder(mixedStream, { mimeType: mime, videoBitsPerSecond: 8000000 });
+    const bitrate = state.quality === '1080' ? 8000000 : 5000000;
+    recorder = new MediaRecorder(mixedStream, { mimeType: mime, videoBitsPerSecond: bitrate });
     recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     recorder.onstop = () => {
       const blob = new Blob(chunks, { type: mime });
@@ -1349,7 +1550,12 @@ Aperte REC para começar a gravar com rolagem automática!</div>
     };
     recorder.start(250);
     isRecording = true; isPaused = false; pausedAccum = 0; recStart = Date.now();
-    if (state.autoScroll) { scrolling = true; document.getElementById('btnScrollToggle').textContent = '⏸'; }
+    if (state.autoScroll) {
+      scrollPos = viewport.scrollTop;
+      scrolling = true;
+      const btn = document.getElementById('btnScrollToggle');
+      btn.textContent = '⏸'; btn.classList.add('on');
+    }
     document.getElementById('btnRec').classList.add('recording');
     document.getElementById('btnPause').classList.add('show');
     document.getElementById('recDot').className = 'rec-dot live';
@@ -1358,7 +1564,8 @@ Aperte REC para começar a gravar com rolagem automática!</div>
   function stopRecording() {
     if (recorder && recorder.state !== 'inactive') recorder.stop();
     isRecording = false; isPaused = false; scrolling = false;
-    document.getElementById('btnScrollToggle').textContent = '▶';
+    const btn = document.getElementById('btnScrollToggle');
+    btn.textContent = '▶'; btn.classList.remove('on');
     document.getElementById('btnRec').classList.remove('recording');
     document.getElementById('btnPause').classList.remove('show');
     document.getElementById('recDot').className = 'rec-dot';
@@ -1486,24 +1693,32 @@ Aperte REC para começar a gravar com rolagem automática!</div>
 
   // Script & Prompter Controls
   document.getElementById('scriptInput').oninput = (e) => { prompterText.textContent = e.target.value; saveState(); };
-  document.getElementById('prompterSpeed').oninput = (e) => { state.speed = +e.target.value; document.getElementById('spdVal').textContent = state.speed; saveState(); };
+  document.getElementById('prompterSpeed').oninput = (e) => {
+    state.speed = +e.target.value;
+    document.getElementById('spdVal').textContent = state.speed;
+    document.getElementById('spdBadge').textContent = state.speed;
+    saveState();
+  };
   document.getElementById('prompterFont').oninput = (e) => { state.fontSize = +e.target.value; applyUI(); saveState(); };
   document.getElementById('prompterOpac').oninput = (e) => { state.opacity = +e.target.value; applyUI(); saveState(); };
   document.getElementById('chkGuide').onchange = (e) => { state.guide = e.target.checked; applyUI(); saveState(); };
   document.getElementById('chkMirror').onchange = (e) => { state.mirror = e.target.checked; applyUI(); saveState(); };
   document.getElementById('chkAutoScroll').onchange = (e) => { state.autoScroll = e.target.checked; saveState(); };
-  document.getElementById('btnScrollTop').onclick = () => { viewport.scrollTop = 0; };
-  document.getElementById('btnSpdDown').onclick = () => { state.speed = Math.max(10, state.speed - 8); applyUI(); saveState(); };
-  document.getElementById('btnSpdUp').onclick = () => { state.speed = Math.min(120, state.speed + 8); applyUI(); saveState(); };
+  document.getElementById('btnScrollTop').onclick = () => { scrollPos = 0; viewport.scrollTop = 0; };
+  document.getElementById('btnSpdDown').onclick = () => { state.speed = Math.max(1, state.speed - 2); applyUI(); saveState(); };
+  document.getElementById('btnSpdUp').onclick = () => { state.speed = Math.min(60, state.speed + 2); applyUI(); saveState(); };
   document.getElementById('btnScrollToggle').onclick = (e) => {
     scrolling = !scrolling;
+    if (scrolling) scrollPos = viewport.scrollTop;
     e.target.textContent = scrolling ? '⏸' : '▶';
     e.target.classList.toggle('on', scrolling);
   };
   document.getElementById('btnResetPos').onclick = () => {
     prompter.style.left = '50%'; prompter.style.top = '56px';
-    prompter.style.width = 'min(92vw, 380px)'; prompter.style.height = '190px';
+    prompter.style.width = 'min(92vw, 380px)'; prompter.style.height = '200px';
     prompter.style.transform = 'translateX(-50%)';
+    updatePrompterPadding();
+    scrollPos = 0; viewport.scrollTop = 0;
     saveState();
   };
 
@@ -1535,8 +1750,9 @@ Aperte REC para começar a gravar com rolagem automática!</div>
       prompter.style.left = nl + 'px'; prompter.style.top = nt + 'px';
     } else if (dragMode === 'resize') {
       const nw = Math.max(200, Math.min(window.innerWidth - origLeft - 4, origW + dx));
-      const nh = Math.max(100, Math.min(window.innerHeight - origTop - 4, origH + dy));
+      const nh = Math.max(110, Math.min(window.innerHeight - origTop - 4, origH + dy));
       prompter.style.width = nw + 'px'; prompter.style.height = nh + 'px';
+      updatePrompterPadding();
     }
   }
   function endPointer() {
@@ -1550,7 +1766,6 @@ Aperte REC para começar a gravar com rolagem automática!</div>
   });
   document.getElementById('prompterResize').addEventListener('pointerdown', e => beginPointer(e, 'resize'));
 
-  // PWA Service Worker registration
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
