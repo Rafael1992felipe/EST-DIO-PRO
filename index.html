@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Estúdio Pro" />
   <link rel="manifest" href="manifest.json" />
-  <title>Estúdio Pro v3.1 — Estúdio Virtual, Áudio Lapela, Anti-Engasgo & Partilha</title>
+  <title>Estúdio Pro v3.2 — Vinheta Automática, Áudio Lapela, Anti-Engasgo & Partilha</title>
   <style>
     :root {
       --bg: #09090b;
@@ -498,6 +498,7 @@
   <video id="reactVideo" class="hidden-media" playsinline loop crossorigin="anonymous"></video>
   <video id="edVideo" class="hidden-media" playsinline preload="auto"></video>
   <audio id="edMusicAudio" class="hidden-media" loop preload="auto"></audio>
+  <video id="introVideo" class="hidden-media" playsinline preload="auto"></video>
 
   <!-- Non-blocking Camera Status Banner -->
   <div id="camBanner">
@@ -581,7 +582,7 @@ Aperte REC para gravar com rolagem suave!</div>
   <!-- Drawer: Estúdio Virtual (Chroma Key HSV GPU v2.8) -->
   <div class="drawer" id="drawerChroma">
     <div class="drawer-head">
-      <span>🟢 Estúdio Virtual (v3.1 Anti-Engasgo)</span>
+      <span>🟢 Estúdio Virtual (v3.2 Vinheta Auto)</span>
       <button class="btn" onclick="closeDrawers()">Fechar</button>
     </div>
 
@@ -609,6 +610,27 @@ Aperte REC para gravar com rolagem suave!</div>
         <button class="btn" id="btnResetStudioBg">Limpar Slot</button>
       </div>
       <img id="studioBgPreview" class="studio-preview" alt="Prévia do Estúdio Virtual" />
+    </div>
+
+    <div class="switch-card" id="autoIntroCard">
+      <div>
+        <div style="font-weight:800;font-size:13px">🎞️ Vinheta Automática [VINHETA]</div>
+        <div style="font-size:11px;color:#94a3b8">Pausa o texto, toca o .mp4 do canal e retoma a gravação</div>
+      </div>
+      <input type="checkbox" id="chkAutoIntro" checked style="width:22px;height:22px;accent-color:#22c55e;cursor:pointer" />
+    </div>
+
+    <div class="field">
+      <label>Arquivo da Vinheta do Canal Atual</label>
+      <div class="row">
+        <label class="btn yellow" style="margin:0;cursor:pointer">
+          <span id="introUploadLabel">+ Vinheta Legado</span>
+          <input type="file" id="introVideoInput" accept="video/*" style="display:none" />
+        </label>
+        <button class="btn" id="btnTestIntro">▶ Testar</button>
+        <button class="btn" id="btnClearIntro">Limpar</button>
+      </div>
+      <div style="font-size:11px;color:#94a3b8;margin-top:5px" id="introStatusLabel">Nenhuma vinheta salva neste canal</div>
     </div>
 
     <div class="switch-card" id="voiceSwitchCard">
@@ -965,7 +987,7 @@ Aperte REC para gravar com rolagem suave!</div>
   const prompterText = document.getElementById('prompterText');
 
   const state = {
-    v: 31,
+    v: 32,
     aspect: '9:16',
     quality: '720',
     speed: 10,
@@ -984,6 +1006,7 @@ Aperte REC para gravar com rolagem suave!</div>
     // Studio & Audio v3.0
     voiceEnhance: true,
     micMode: 'lapela',
+    autoIntro: true,
     studioSlot: 'legado_916',
     chromaOn: false,
     chromaColor: '#6e8711',
@@ -1052,6 +1075,138 @@ Aperte REC para gravar com rolagem suave!</div>
       const tx = db.transaction(DB_STORE, 'readwrite');
       tx.objectStore(DB_STORE).delete('slot_' + slotId);
     } catch (e) {}
+  }
+
+  const introVideo = document.getElementById('introVideo');
+  const introChannelBlobs = { legado: null, cristo: null };
+  const introChannelUrls = { legado: null, cristo: null };
+  let introPlaying = false;
+  let introAudioSource = null;
+  let introAudioGain = null;
+  let introTriggeredLines = new Set();
+
+  function getActiveChannel() {
+    const meta = getSlotMeta(state.studioSlot);
+    return meta.channel === 'cristo' ? 'cristo' : 'legado';
+  }
+
+  async function saveIntroBlob(channel, blob) {
+    try {
+      const db = await openAssetsDB();
+      const tx = db.transaction(DB_STORE, 'readwrite');
+      tx.objectStore(DB_STORE).put(blob, 'intro_' + channel);
+    } catch (e) {}
+  }
+  async function loadIntroBlob(channel) {
+    return await loadStudioKeyBlob('intro_' + channel);
+  }
+  async function clearIntroBlob(channel) {
+    try {
+      const db = await openAssetsDB();
+      const tx = db.transaction(DB_STORE, 'readwrite');
+      tx.objectStore(DB_STORE).delete('intro_' + channel);
+    } catch (e) {}
+  }
+
+  function updateIntroUI() {
+    const ch = getActiveChannel();
+    const label = ch === 'cristo' ? 'Cristo Vivo' : 'Legado';
+    const upBtn = document.getElementById('introUploadLabel');
+    const stLbl = document.getElementById('introStatusLabel');
+    if (upBtn) upBtn.textContent = `+ Vinheta ${label}`;
+    const hasBlob = !!introChannelBlobs[ch];
+    if (stLbl) {
+      stLbl.textContent = hasBlob
+        ? `✅ Vinheta ${label} carregada (dispara em [VINHETA])`
+        : `Nenhuma vinheta salva para ${label} (use [VINHETA] no roteiro)`;
+    }
+    const chk = document.getElementById('chkAutoIntro');
+    const card = document.getElementById('autoIntroCard');
+    if (chk) chk.checked = !!state.autoIntro;
+    if (card) card.classList.toggle('on', !!state.autoIntro);
+  }
+
+  function applyIntroForActiveChannel() {
+    const ch = getActiveChannel();
+    const blob = introChannelBlobs[ch];
+    if (introChannelUrls[ch]) {
+      try { URL.revokeObjectURL(introChannelUrls[ch]); } catch (e) {}
+      introChannelUrls[ch] = null;
+    }
+    if (blob) {
+      const url = URL.createObjectURL(blob);
+      introChannelUrls[ch] = url;
+      introVideo.src = url;
+      introVideo.load();
+    } else {
+      introVideo.removeAttribute('src');
+      introVideo.load();
+    }
+    updateIntroUI();
+  }
+
+  function ensureIntroAudioRouting() {
+    if (!audioCtx || !audioDest || introAudioSource) return;
+    try {
+      introAudioSource = audioCtx.createMediaElementSource(introVideo);
+      introAudioGain = audioCtx.createGain();
+      introAudioGain.gain.value = 1.0;
+      introAudioSource.connect(introAudioGain);
+      introAudioGain.connect(audioDest);
+      introAudioGain.connect(audioCtx.destination);
+    } catch (e) {}
+  }
+
+  function triggerAutoIntro(manualTest = false) {
+    const ch = getActiveChannel();
+    if (!introChannelBlobs[ch] || !introVideo.src) {
+      if (manualTest) showToast('Envie o .mp4 da vinheta deste canal primeiro.');
+      return;
+    }
+    if (introPlaying) return;
+    introPlaying = true;
+    const prevScrolling = scrolling;
+    scrolling = false;
+    const scrollBtn = document.getElementById('btnScrollToggle');
+    scrollBtn.textContent = '▶';
+    scrollBtn.classList.remove('on');
+
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    ensureIntroAudioRouting();
+    if (micDryGain) micDryGain.gain.value = 0.0;
+    if (micWetGain) micWetGain.gain.value = 0.0;
+
+    introVideo.currentTime = 0;
+    const finishIntro = () => {
+      if (!introPlaying) return;
+      introPlaying = false;
+      try { introVideo.pause(); } catch (e) {}
+      updateLiveVoiceChain();
+      if (!manualTest && (isRecording || prevScrolling)) {
+        scrolling = true;
+        scrollBtn.textContent = '⏸';
+        scrollBtn.classList.add('on');
+      }
+    };
+    introVideo.onended = finishIntro;
+    introVideo.onerror = finishIntro;
+    introVideo.play().catch(finishIntro);
+    showToast('🎞️ Vinheta automática em execução');
+  }
+
+  function checkIntroMarkerInPrompter() {
+    if (!state.autoIntro || introPlaying || !isRecording || isPaused) return;
+    const txt = prompterText.textContent || '';
+    if (!txt.includes('[VINHETA]')) return;
+    const maxScroll = Math.max(1, viewport.scrollHeight - viewport.clientHeight);
+    const ratio = viewport.scrollTop / maxScroll;
+    // Detect [VINHETA] roughly in the opening quarter of the script once per recording
+    const markerIdx = txt.indexOf('[VINHETA]');
+    const approxRatio = markerIdx / Math.max(1, txt.length);
+    if (!introTriggeredLines.has('auto') && ratio >= Math.max(0.04, approxRatio - 0.04)) {
+      introTriggeredLines.add('auto');
+      triggerAutoIntro(false);
+    }
   }
 
   // =========================================================
@@ -1476,7 +1631,7 @@ Aperte REC para gravar com rolagem suave!</div>
       prompter.style.height = saved.pBox.height;
       prompter.style.transform = 'none';
     }
-    if (saved.v === 31 || saved.v === 30 || saved.v === 29 || saved.v === 28) {
+    if (saved.v === 32 || saved.v === 31 || saved.v === 30 || saved.v === 29 || saved.v === 28) {
       Object.assign(state, saved);
       if (typeof state.voiceEnhance !== 'boolean') state.voiceEnhance = true;
       if (!state.studioSlot) state.studioSlot = state.aspect === '16:9' ? 'legado_169' : 'legado_916';
@@ -1552,7 +1707,12 @@ Aperte REC para gravar com rolagem suave!</div>
         });
       }
     }
+    for (const ch of ['legado', 'cristo']) {
+      const ib = await loadIntroBlob(ch);
+      if (ib) introChannelBlobs[ch] = ib;
+    }
     applyActiveStudioSlot(false);
+    applyIntroForActiveChannel();
   })();
 
   function saveState() {
@@ -1560,7 +1720,7 @@ Aperte REC para gravar com rolagem suave!</div>
       const rect = prompter.getBoundingClientRect();
       localStorage.setItem('estudioPro_v2', JSON.stringify({
         ...state,
-        v: 31,
+        v: 32,
         script: document.getElementById('scriptInput').value,
         pBox: { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' }
       }));
@@ -1628,6 +1788,7 @@ Aperte REC para gravar com rolagem suave!</div>
     document.getElementById('chkVoiceEnhance').checked = !!state.voiceEnhance;
     document.getElementById('voiceSwitchCard').classList.toggle('on', !!state.voiceEnhance);
     updateStudioSlotButtonsUI();
+    updateIntroUI();
     updatePrompterPadding();
   }
   applyUI();
@@ -1814,7 +1975,7 @@ Aperte REC para gravar com rolagem suave!</div>
       analyser.fftSize = 128;
       vuData = new Uint8Array(analyser.frequencyBinCount);
 
-      // Build studio voice chain (80Hz highpass -> gentle vocal clarity -> broadcast compressor -> makeup)
+      // Build studio voice chain (110Hz highpass -> 280Hz debox -> gentle vocal clarity -> broadcast compressor -> makeup)
       micDryGain = audioCtx.createGain();
       micWetGain = audioCtx.createGain();
       const hp = audioCtx.createBiquadFilter();
@@ -2037,7 +2198,10 @@ Aperte REC para gravar com rolagem suave!</div>
       const mirrorCam = facingMode === 'user';
       const mediaPrimary = hasReactVideo ? reactVideo : imgA;
 
-      if (layout === 'full') {
+      checkIntroMarkerInPrompter();
+      if (introPlaying && introVideo.readyState >= 2) {
+        drawCover(introVideo, 0, 0, W, H, false, 1.0);
+      } else if (layout === 'full') {
         drawCameraSlot(0, 0, W, H, mirrorCam, camZoom);
       } else if (layout === 'split') {
         if (isLand) {
@@ -2157,6 +2321,7 @@ Aperte REC para gravar com rolagem suave!</div>
       const sid = btn.dataset.slot;
       state.studioSlot = sid;
       applyActiveStudioSlot(true);
+      applyIntroForActiveChannel();
       saveState();
       const meta = getSlotMeta(sid);
       showToast(studioSlotImages[sid] ? `🎬 Cenário: ${meta.label}` : `📂 Slot ${meta.label} vazio — escolha uma foto`);
@@ -2257,6 +2422,7 @@ Aperte REC para gravar com rolagem suave!</div>
       : 'video/webm';
 
     chunks = [];
+    introTriggeredLines.clear();
     const bitrate = state.quality === '1080' ? 5500000 : 3200000;
     recorder = new MediaRecorder(mixedStream, { mimeType: mime, videoBitsPerSecond: bitrate });
     recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
@@ -2320,7 +2486,6 @@ Aperte REC para gravar com rolagem suave!</div>
   document.getElementById('btnAspect').onclick = () => {
     if (isRecording) return;
     state.aspect = state.aspect === '9:16' ? '16:9' : '9:16';
-    // Automatically match the active channel's saved background for the new orientation
     const curMeta = getSlotMeta(state.studioSlot);
     const matchSlot = STUDIO_SLOTS.find(s => s.channel === curMeta.channel && s.aspect === state.aspect);
     if (matchSlot) {
@@ -2510,7 +2675,6 @@ Aperte REC para gravar com rolagem suave!</div>
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
-
   // =========================================================
   // Post-Recording Editor Engine v3.0 (Prints + Trim + Voice + Music)
   // =========================================================
@@ -2530,7 +2694,7 @@ Aperte REC para gravar com rolagem suave!</div>
   let edDuration = 0;
   let edTrimStart = 0;
   let edTrimEnd = 0;
-  let edOverlays = []; // { id, img, name, start, duration, mode, scale }
+  let edOverlays = [];
   let edNextId = 1;
   let edRafId = null;
   let edExporting = false;
@@ -2544,7 +2708,6 @@ Aperte REC para gravar com rolagem suave!</div>
   let edMusicVol = 0.12;
   let edVoiceEnhance = false;
 
-  // Dedicated AudioContext for Editor Video Voice Chain + Background Music Mixing
   let edAudioCtx = null, edAudioSource = null, edAudioDest = null, edRecGain = null, edMonGain = null;
   let edVoiceDryGain = null, edVoiceWetGain = null, edMusicSource = null, edMusicGain = null;
 
@@ -2565,7 +2728,6 @@ Aperte REC para gravar com rolagem suave!</div>
       edMonGain = edAudioCtx.createGain();
       edMonGain.gain.value = 1.0;
 
-      // Voice bus (dry + optional 80Hz highpass/presence/compressor)
       const voiceSum = edAudioCtx.createGain();
       edVoiceDryGain = edAudioCtx.createGain();
       edVoiceWetGain = edAudioCtx.createGain();
@@ -2589,7 +2751,6 @@ Aperte REC para gravar com rolagem suave!</div>
       voiceSum.connect(edRecGain);
       voiceSum.connect(edMonGain);
 
-      // Background Music bus
       edMusicSource = edAudioCtx.createMediaElementSource(edMusicAudio);
       edMusicGain = edAudioCtx.createGain();
       edMusicGain.gain.value = edMusicVol;
@@ -2663,7 +2824,6 @@ Aperte REC para gravar com rolagem suave!</div>
     edOverlay.classList.add('show');
 
     if (useLastRecorded && lastRecordedBlobUrl) {
-      // Avoid double-compressing if live recording already used Voice Enhance
       edVoiceEnhance = !state.voiceEnhance;
       document.getElementById('chkEdVoice').checked = edVoiceEnhance;
       updateEditorVoiceRouting();
@@ -2876,7 +3036,6 @@ Aperte REC para gravar com rolagem suave!</div>
         drawEditorFrame();
         const cur = edVideo.currentTime || 0;
         if (!edExporting) {
-          // Stop preview neatly at Trim End
           if (!edVideo.paused && edTrimEnd > edTrimStart && cur >= edTrimEnd) {
             pauseEditorPlayback();
             try { edVideo.currentTime = edTrimEnd; } catch (e) {}
@@ -2901,7 +3060,6 @@ Aperte REC para gravar com rolagem suave!</div>
           document.getElementById('edProgPct').textContent = `${pct}%`;
           document.getElementById('edRenderStatus').textContent = `Renderizando: ${fmtTime(rel)} / ${fmtTime(trimSpan)}`;
 
-          // Smooth music fade-in (1.2s) and fade-out (1.5s) during export
           if (edHasMusic && edMusicGain) {
             let fade = 1.0;
             const fadeIn = Math.min(1.2, trimSpan * 0.25);
@@ -2925,7 +3083,6 @@ Aperte REC para gravar com rolagem suave!</div>
     edMarkersEl.innerHTML = '';
     const dur = Math.max(0.5, edDuration || 10);
 
-    // Shaded trimmed-out start region
     if (edTrimStart > 0.05) {
       const cutL = document.createElement('div');
       cutL.className = 'ed-trim-cut';
@@ -2939,7 +3096,6 @@ Aperte REC para gravar com rolagem suave!</div>
       edMarkersEl.appendChild(edgeL);
     }
 
-    // Shaded trimmed-out end region
     if (edTrimEnd > 0 && edTrimEnd < dur - 0.05) {
       const endPct = Math.max(0, Math.min(100, (edTrimEnd / dur) * 100));
       const cutR = document.createElement('div');
@@ -2954,7 +3110,6 @@ Aperte REC para gravar com rolagem suave!</div>
       edMarkersEl.appendChild(edgeR);
     }
 
-    // Yellow print markers
     edOverlays.forEach(ov => {
       const bar = document.createElement('div');
       bar.className = 'ed-marker-bar';
@@ -3076,7 +3231,6 @@ Aperte REC para gravar com rolagem suave!</div>
     });
   }
 
-  // Export final video with Trim + Prints + Voice Studio + Background Music (100% offline)
   async function startEditorExport() {
     if (!edLoaded || !edDuration) {
       showToast('Carregue ou grave um vídeo primeiro.');
@@ -3111,7 +3265,6 @@ Aperte REC para gravar com rolagem suave!</div>
     edVideo.muted = false;
     edVideo.volume = 1.0;
 
-    // Seek cleanly to Trim Start before starting recorder
     if (Math.abs((edVideo.currentTime || 0) - edTrimStart) > 0.05) {
       await new Promise((resolve) => {
         const done = () => { edVideo.removeEventListener('seeked', done); resolve(); };
@@ -3213,7 +3366,6 @@ Aperte REC para gravar com rolagem suave!</div>
     const f = e.target.files[0];
     if (!f) return;
     const url = URL.createObjectURL(f);
-    // Gallery videos likely have raw audio, so turn on post Voice Studio filter by default
     edVoiceEnhance = true;
     document.getElementById('chkEdVoice').checked = true;
     updateEditorVoiceRouting();
@@ -3223,7 +3375,6 @@ Aperte REC para gravar com rolagem suave!</div>
   document.getElementById('edVideoInput').onchange = handleEdVideoFile;
   document.getElementById('edVideoInputEmpty').onchange = handleEdVideoFile;
 
-  // Trim Controls
   document.getElementById('btnEdSetIn').onclick = () => {
     if (!edLoaded || edExporting) return;
     const cur = Math.max(0, edVideo.currentTime || 0);
@@ -3254,7 +3405,6 @@ Aperte REC para gravar com rolagem suave!</div>
     showToast('Corte de pontas resetado');
   };
 
-  // Voice & Background Music Controls in Editor
   document.getElementById('chkEdVoice').onchange = (e) => {
     edVoiceEnhance = e.target.checked;
     ensureEditorAudio();
@@ -3388,10 +3538,33 @@ Aperte REC para gravar com rolagem suave!</div>
     } catch (e) {
       if (e && e.name === 'AbortError') return;
     }
-    // Fallback: trigger download anchor click directly
     const dl = document.getElementById('downloadLink');
     dl.click();
     showToast('⬇ Download iniciado');
+  };
+
+  document.getElementById('chkAutoIntro').onchange = (e) => {
+    state.autoIntro = e.target.checked;
+    updateIntroUI();
+    saveState();
+  };
+  document.getElementById('introVideoInput').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const ch = getActiveChannel();
+    introChannelBlobs[ch] = f;
+    await saveIntroBlob(ch, f);
+    applyIntroForActiveChannel();
+    showToast(`✅ Vinheta ${ch === 'cristo' ? 'Cristo Vivo' : 'Legado'} salva`);
+    e.target.value = '';
+  };
+  document.getElementById('btnTestIntro').onclick = () => triggerAutoIntro(true);
+  document.getElementById('btnClearIntro').onclick = async () => {
+    const ch = getActiveChannel();
+    introChannelBlobs[ch] = null;
+    await clearIntroBlob(ch);
+    applyIntroForActiveChannel();
+    showToast('Vinheta removida');
   };
 
   initCamera(false);
