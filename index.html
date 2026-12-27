@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Estúdio Pro" />
   <link rel="manifest" href="manifest.json" />
-  <title>Estúdio Pro v3.3 — Salvamento Nativo, Vinheta Auto, Áudio Lapela & Anti-Engasgo</title>
+  <title>Estúdio Pro v3.4 — Salvamento Nativo, Vinheta Auto, Áudio Lapela & Anti-Engasgo</title>
   <style>
     :root {
       --bg: #09090b;
@@ -582,7 +582,7 @@ Aperte REC para gravar com rolagem suave!</div>
   <!-- Drawer: Estúdio Virtual (Chroma Key HSV GPU v2.8) -->
   <div class="drawer" id="drawerChroma">
     <div class="drawer-head">
-      <span>🟢 Estúdio Virtual (v3.3 AndroidBridge)</span>
+      <span>🟢 Estúdio Virtual (v3.4 Vinheta Exata)</span>
       <button class="btn" onclick="closeDrawers()">Fechar</button>
     </div>
 
@@ -987,7 +987,7 @@ Aperte REC para gravar com rolagem suave!</div>
   const prompterText = document.getElementById('prompterText');
 
   const state = {
-    v: 33,
+    v: 34,
     aspect: '9:16',
     quality: '720',
     speed: 10,
@@ -1194,16 +1194,32 @@ Aperte REC para gravar com rolagem suave!</div>
     showToast('🎞️ Vinheta automática em execução');
   }
 
+  function renderPrompterContent(rawText) {
+    const safe = (rawText || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    let marked = false;
+    prompterText.innerHTML = safe.replace(/\[VINHETA\]/g, () => {
+      if (!marked) {
+        marked = true;
+        return '<span id="vinhetaMarker" style="color:#facc15;background:rgba(250,204,21,0.18);padding:2px 6px;border-radius:6px;">[VINHETA]</span>';
+      }
+      return '[VINHETA]';
+    });
+  }
+
   function checkIntroMarkerInPrompter() {
     if (!state.autoIntro || introPlaying || !isRecording || isPaused) return;
-    const txt = prompterText.textContent || '';
-    if (!txt.includes('[VINHETA]')) return;
-    const maxScroll = Math.max(1, viewport.scrollHeight - viewport.clientHeight);
-    const ratio = viewport.scrollTop / maxScroll;
-    // Detect [VINHETA] roughly in the opening quarter of the script once per recording
-    const markerIdx = txt.indexOf('[VINHETA]');
-    const approxRatio = markerIdx / Math.max(1, txt.length);
-    if (!introTriggeredLines.has('auto') && ratio >= Math.max(0.04, approxRatio - 0.04)) {
+    if (introTriggeredLines.has('auto')) return;
+    const markerEl = document.getElementById('vinhetaMarker');
+    const guideEl = document.getElementById('guideLine');
+    if (!markerEl || !guideEl) return;
+    const mRect = markerEl.getBoundingClientRect();
+    const gRect = guideEl.getBoundingClientRect();
+    if (mRect.height === 0) return;
+    // Dispara exatamente quando o marcador [VINHETA] encosta na linha amarela
+    if (mRect.top <= gRect.top) {
       introTriggeredLines.add('auto');
       triggerAutoIntro(false);
     }
@@ -1620,9 +1636,10 @@ Aperte REC para gravar com rolagem suave!</div>
     const saved = JSON.parse(localStorage.getItem('estudioPro_v2') || '{}');
     if (saved.script) {
       document.getElementById('scriptInput').value = saved.script;
-      prompterText.textContent = saved.script;
+      renderPrompterContent(saved.script);
     } else {
       document.getElementById('scriptInput').value = prompterText.textContent;
+      renderPrompterContent(prompterText.textContent);
     }
     if (saved.pBox) {
       prompter.style.left = saved.pBox.left;
@@ -1635,7 +1652,7 @@ Aperte REC para gravar com rolagem suave!</div>
       Object.assign(state, saved);
       if (typeof state.voiceEnhance !== 'boolean') state.voiceEnhance = true;
       if (!state.studioSlot) state.studioSlot = state.aspect === '16:9' ? 'legado_169' : 'legado_916';
-      state.v = 33;
+      state.v = 34;
     } else {
       // Preserve user's calibrated green color, speed, aspect, layout, banner, etc.
       if (saved.aspect) state.aspect = saved.aspect;
@@ -1720,7 +1737,7 @@ Aperte REC para gravar com rolagem suave!</div>
       const rect = prompter.getBoundingClientRect();
       localStorage.setItem('estudioPro_v2', JSON.stringify({
         ...state,
-        v: 33,
+        v: 34,
         script: document.getElementById('scriptInput').value,
         pBox: { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' }
       }));
@@ -2598,7 +2615,7 @@ Aperte REC para gravar com rolagem suave!</div>
   document.getElementById('chkFrame').onchange = (e) => { state.frame = e.target.checked; };
 
   // Script & Prompter Controls
-  document.getElementById('scriptInput').oninput = (e) => { prompterText.textContent = e.target.value; saveState(); };
+  document.getElementById('scriptInput').oninput = (e) => { renderPrompterContent(e.target.value); saveState(); };
   document.getElementById('prompterSpeed').oninput = (e) => {
     state.speed = +e.target.value;
     document.getElementById('spdVal').textContent = state.speed;
@@ -3587,6 +3604,9 @@ Aperte REC para gravar com rolagem suave!</div>
       }
     } catch (err) {
       if (err && err.name === 'AbortError') return;
+    }
+    if (!window.AndroidBridge) {
+      showToast('⚠️ APK sem AndroidBridge: atualize o MainActivity no AndroidIDE');
     }
   }
 
