@@ -9,8 +9,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Estúdio Pro" />
   <link rel="manifest" href="manifest.json" />
-  <title>Estúdio Pro v3.6 — MP4 Limpo, FPS Real, Anti-Engasgo & Persistência Total</title>
-  <!-- Opcional 100% offline: coloque mediabunny.cjs na mesma pasta do index.html no APK para ativar WebCodecs + Fast-Start MP4 nativo -->
+  <title>Estúdio Pro v3.7 — Download Único Confiável (Vídeos Longos) & FPS Real</title>
+  <!-- Opcional 100% offline: coloque mediabunny.cjs na mesma pasta do index.html no APK para ativar WebCodecs + Fast-Start MP4 -->
   <script src="mediabunny.cjs" onerror="window.__mbMissing=true"></script>
   <style>
     :root {
@@ -240,6 +240,7 @@
       border: 1px solid var(--border); background: rgba(255,255,255,.1); color: #fff;
       border-radius: 10px; padding: 9px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
     }
+    .btn:disabled { opacity: 0.6; cursor: wait; }
     .btn.primary { background: var(--accent); border-color: var(--accent); }
     .btn.yellow { background: var(--accent2); border-color: var(--accent2); color: #09090b; }
     .btn.green { background: var(--green); border-color: var(--green); color: #052e16; }
@@ -288,10 +289,14 @@
     }
     #exportModal.show { display: flex; }
     .modal-card {
-      width: 100%; max-width: 380px; background: #111116; border: 1px solid var(--border);
+      width: 100%; max-width: 390px; background: #111116; border: 1px solid var(--border);
       border-radius: 18px; padding: 16px; text-align: center;
     }
-    .modal-card video { width: 100%; max-height: 52vh; border-radius: 12px; background: #000; margin: 10px 0; }
+    .modal-card video { width: 100%; max-height: 48vh; border-radius: 12px; background: #000; margin: 8px 0; }
+    #saveProgWrap { display: none; margin: 6px 0 8px; }
+    #saveStatusText { font-size: 11px; font-weight: 700; color: #facc15; line-height: 1.35; margin-top: 4px; }
+    #saveStatusText.ok { color: #86efac; }
+    #saveStatusText.err { color: #fca5a5; }
 
     #editorOverlay {
       position: fixed; inset: 0; z-index: 55;
@@ -541,7 +546,7 @@ Aperte REC para gravar com rolagem suave!</div>
 
   <div class="drawer" id="drawerChroma">
     <div class="drawer-head">
-      <span>🟢 Estúdio Virtual (v3.6)</span>
+      <span>🟢 Estúdio Virtual (v3.7)</span>
       <button class="btn" onclick="closeDrawers()">Fechar</button>
     </div>
     <div style="font-size:11px;color:#94a3b8;margin-bottom:10px" id="engineStatusLabel">Motor de gravação: verificando...</div>
@@ -773,15 +778,19 @@ Aperte REC para gravar com rolagem suave!</div>
 
   <div id="countdown">3</div>
 
+  <!-- Export Modal: APENAS 1 botão para baixar o vídeo -->
   <div id="exportModal">
     <div class="modal-card">
-      <h3 id="exportModalTitle" style="margin:0 0 6px">🎬 Vídeo Gravado!</h3>
+      <h3 id="exportModalTitle" style="margin:0 0 4px">🎬 Vídeo Gravado!</h3>
       <div id="exportMetaLabel" style="font-size:11px;color:#94a3b8;margin-bottom:4px"></div>
       <video id="previewPlayback" controls playsinline></video>
+      <div id="saveProgWrap">
+        <div class="ed-prog-track" style="margin:4px 0"><div class="ed-prog-fill" id="saveProgFill"></div></div>
+        <div id="saveStatusText"></div>
+      </div>
       <div class="row" style="justify-content:center;margin-top:8px">
-        <button class="btn green" id="btnShareRecorded">📤 Guardar / Partilhar</button>
+        <button class="btn yellow" id="btnDownloadRecorded" style="min-width:145px">⬇ Baixar Vídeo</button>
         <button class="btn" id="btnEditRecorded">✂️ Colocar Prints</button>
-        <a id="downloadLink" class="btn yellow" download="estudio-pro-video.mp4" style="text-decoration:none">⬇ Baixar</a>
         <button class="btn" id="btnCloseExport">Fechar</button>
       </div>
     </div>
@@ -934,7 +943,7 @@ Aperte REC para gravar com rolagem suave!</div>
   // Audio Mixer
   let audioCtx, audioDest, micSource, micDryGain, micWetGain, reactSource, reactGain, analyser, vuData;
 
-  // Recording state (Mediabunny WebCodecs or MediaRecorder fallback)
+  // Recording state
   let recorder = null, chunks = [];
   let isRecording = false, isPaused = false, isCountingDown = false;
   let recStart = 0, pausedAccum = 0, pauseStart = 0;
@@ -942,6 +951,7 @@ Aperte REC para gravar com rolagem suave!</div>
   let mbOutput = null, mbVideoSource = null, mbAudioSource = null;
   let mbLastFrameIdx = -1, mbAddingFrame = false, mbLastAddPromise = Promise.resolve();
   let lastModalIsFinalExport = false;
+  let lastModalBlobUrl = null;
 
   // Prompter state
   let scrolling = false;
@@ -954,7 +964,7 @@ Aperte REC para gravar com rolagem suave!</div>
   const prompterText = document.getElementById('prompterText');
 
   const state = {
-    v: 36,
+    v: 37,
     aspect: '9:16',
     quality: '720',
     layout: 'full',
@@ -1000,6 +1010,16 @@ Aperte REC para gravar com rolagem suave!</div>
     el.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  function arrayBufferToBase64(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    const step = 0x4000; // 16 KB por chamada evita estouro de pilha no WebView
+    for (let i = 0; i < bytes.length; i += step) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+    }
+    return btoa(binary);
   }
 
   function getMediabunny() {
@@ -1056,14 +1076,14 @@ Aperte REC para gravar com rolagem suave!</div>
     const el = document.getElementById('engineStatusLabel');
     if (!el) return;
     if (getMediabunny()) {
-      el.innerHTML = 'Motor de gravação: <b style="color:#86efac">WebCodecs + Mediabunny (MP4 Fast-Start offline)</b>';
+      el.innerHTML = 'Motor: <b style="color:#86efac">WebCodecs + Mediabunny (MP4 Fast-Start)</b>';
     } else {
-      el.innerHTML = 'Motor de gravação: <b style="color:#facc15">MediaRecorder sem timeslice 250ms</b> (adicione mediabunny.cjs p/ MP4 Fast-Start)';
+      el.innerHTML = 'Motor: <b style="color:#facc15">MediaRecorder direto</b> · Salvar 64 KB/bloco';
     }
   }
 
   // =========================================================
-  // IndexedDB Storage for Offline Virtual Studio Background
+  // IndexedDB Storage
   // =========================================================
   const DB_NAME = 'EstudioProAssets', DB_STORE = 'studio';
   function openAssetsDB() {
@@ -1403,7 +1423,7 @@ Aperte REC para gravar com rolagem suave!</div>
   }
 
   // =========================================================
-  // WebGL GPU Chroma Key (upload inteligente só em frame novo)
+  // WebGL GPU Chroma Key
   // =========================================================
   const chromaCanvas = document.createElement('canvas');
   chromaCanvas.width = 720; chromaCanvas.height = 1280;
@@ -1664,7 +1684,7 @@ Aperte REC para gravar com rolagem suave!</div>
     prompter.style.top = t + 'px';
   }
 
-  // Load saved settings cleanly (without leaking script/pBox into state)
+  // Load saved settings cleanly
   try {
     const rawSaved = JSON.parse(localStorage.getItem('estudioPro_v2') || '{}');
     if (rawSaved.script) {
@@ -1696,7 +1716,7 @@ Aperte REC para gravar com rolagem suave!</div>
       if (![0, 3, 5].includes(state.countdownSecs)) state.countdownSecs = 3;
       if (!['user', 'environment'].includes(state.facingMode)) state.facingMode = 'user';
       if (state.micMode === 'raw') state.voiceEnhance = false;
-      state.v = 36;
+      state.v = 37;
     } else {
       if (cleanSaved.aspect) state.aspect = cleanSaved.aspect;
       if (cleanSaved.quality) state.quality = cleanSaved.quality;
@@ -1779,7 +1799,7 @@ Aperte REC para gravar com rolagem suave!</div>
       const rect = prompter.getBoundingClientRect();
       localStorage.setItem('estudioPro_v2', JSON.stringify({
         ...state,
-        v: 36,
+        v: 37,
         script: document.getElementById('scriptInput').value,
         pBox: { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' }
       }));
@@ -2199,7 +2219,6 @@ Aperte REC para gravar com rolagem suave!</div>
       if (viewport.scrollTop !== intTarget) viewport.scrollTop = intTarget;
     }
 
-    // Compensação de deriva para manter ~24 FPS cravados em telas de 60/120 Hz
     if (now - lastCanvasDraw >= FRAME_INTERVAL - 1.5) {
       const nextTarget = lastCanvasDraw + FRAME_INTERVAL;
       lastCanvasDraw = (now - nextTarget > FRAME_INTERVAL) ? now : nextTarget;
@@ -2271,7 +2290,6 @@ Aperte REC para gravar com rolagem suave!</div>
 
       drawBanner();
 
-      // Envio sincronizado para Mediabunny/WebCodecs (se ativo)
       if (isRecording && !isPaused && recEngine === 'mediabunny' && mbVideoSource && !mbAddingFrame) {
         const elapsedSec = Math.max(0, (Date.now() - recStart - pausedAccum) / 1000);
         const targetIdx = Math.floor(elapsedSec * TARGET_FPS);
@@ -2284,7 +2302,6 @@ Aperte REC para gravar com rolagem suave!</div>
         }
       }
 
-      // Medidor real de FPS
       fpsFrameCount++;
       const fpsElapsed = now - fpsWindowStart;
       if (fpsElapsed >= 1000) {
@@ -2299,7 +2316,7 @@ Aperte REC para gravar com rolagem suave!</div>
           lowFpsStreak++;
           if (lowFpsStreak >= 3 && !lowFpsWarned) {
             lowFpsWarned = true;
-            showToast(`⚠️ FPS baixo (${currentFps} fps) — considere usar 720p`);
+            showToast(`⚠️ FPS baixo (${currentFps} fps) — prefira 720p`);
           }
         } else {
           lowFpsStreak = 0;
@@ -2447,10 +2464,21 @@ Aperte REC para gravar com rolagem suave!</div>
     applyAspect(); saveState(); initCamera(false);
   };
 
+  function setSaveStatus(pct, msg, cls = '') {
+    const wrap = document.getElementById('saveProgWrap');
+    const fill = document.getElementById('saveProgFill');
+    const txt = document.getElementById('saveStatusText');
+    wrap.style.display = 'block';
+    if (typeof pct === 'number') fill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+    txt.textContent = msg;
+    txt.className = cls;
+  }
+
   function showRecordedModal(blob, durationSec, isFinalExport, engineTag) {
     lastRecordedBlob = blob;
     lastModalIsFinalExport = isFinalExport;
     const url = URL.createObjectURL(blob);
+    lastModalBlobUrl = url;
     if (isFinalExport) {
       if (edLastExportUrl && edLastExportUrl !== edVideo.src) revokeUrlSafe(edLastExportUrl);
       edLastExportUrl = url;
@@ -2465,22 +2493,37 @@ Aperte REC para gravar com rolagem suave!</div>
     lastRecordedName = `${prefix}-${Date.now()}.${ext}`;
     const sizeMB = (blob.size / (1024 * 1024)).toFixed(1);
 
-    const dl = document.getElementById('downloadLink');
-    dl.href = url;
-    dl.download = lastRecordedName;
+    document.getElementById('saveProgWrap').style.display = 'none';
+    document.getElementById('saveProgFill').style.width = '0%';
+    document.getElementById('saveStatusText').textContent = '';
+    const dlBtn = document.getElementById('btnDownloadRecorded');
+    dlBtn.disabled = false;
+    dlBtn.textContent = '⬇ Baixar Vídeo';
+
     document.getElementById('exportModalTitle').textContent = isFinalExport ? '✅ Vídeo Final Pronto!' : '🎬 Vídeo Gravado!';
-    document.getElementById('exportMetaLabel').textContent = `${ext.toUpperCase()} · ${sizeMB} MB · ${engineTag}`;
+    document.getElementById('exportMetaLabel').textContent = `${ext.toUpperCase()} · ${sizeMB} MB · ${fmtTime(durationSec)} · ${engineTag}`;
     document.getElementById('btnEditRecorded').textContent = isFinalExport ? '✂️ Voltar ao Editor' : '✂️ Colocar Prints';
     document.getElementById('btnEditRecorded').style.display = 'inline-block';
     document.getElementById('previewPlayback').src = url;
     document.getElementById('exportModal').classList.add('show');
   }
 
-  // Recording Logic (Mediabunny WebCodecs -> fallback MediaRecorder sem timeslice)
+  // Recording Logic
   async function startRecording() {
     if (isRecording || isCountingDown) return;
     isCountingDown = true;
     try {
+      // Libera vídeo anterior da RAM antes de iniciar nova gravação longa
+      if (lastRecordedBlob && !editorOpen) {
+        const prevPlay = document.getElementById('previewPlayback');
+        try { prevPlay.pause(); prevPlay.removeAttribute('src'); prevPlay.load(); } catch (e) {}
+        lastRecordedBlob = null;
+        if (lastRecordedBlobUrl && lastRecordedBlobUrl !== edVideo.src) {
+          revokeUrlSafe(lastRecordedBlobUrl);
+          lastRecordedBlobUrl = null;
+        }
+      }
+
       if (audioCtx && audioCtx.state === 'suspended') await audioCtx.resume();
       if (state.countdownSecs > 0) {
         const cd = document.getElementById('countdown');
@@ -2498,7 +2541,6 @@ Aperte REC para gravar com rolagem suave!</div>
       const bitrate = state.quality === '1080' ? 5500000 : 3200000;
       const audioTrack = (audioDest && audioDest.stream.getAudioTracks()[0]) || null;
 
-      // 1) Tenta WebCodecs + Mediabunny (MP4 não-fragmentado com Fast-Start)
       let startedMB = false;
       if (await canUseMediabunny(canvas.width, canvas.height, TARGET_FPS, bitrate, !!audioTrack, audioCtx?.sampleRate)) {
         try {
@@ -2540,7 +2582,6 @@ Aperte REC para gravar com rolagem suave!</div>
         }
       }
 
-      // 2) Fallback MediaRecorder sem timeslice de 250ms
       if (!startedMB) {
         const canvasStream = canvas.captureStream(TARGET_FPS);
         const tracks = [...canvasStream.getVideoTracks()];
@@ -2559,9 +2600,9 @@ Aperte REC para gravar com rolagem suave!</div>
           const blob = new Blob(chunks, { type: outMime });
           chunks = [];
           const dur = (Date.now() - recStart - pausedAccum) / 1000;
-          showRecordedModal(blob, dur, false, 'MediaRecorder sem timeslice');
+          showRecordedModal(blob, dur, false, 'MediaRecorder');
         };
-        recorder.start(); // Sem timeslice de 250 ms para evitar fragmentação desnecessária
+        recorder.start();
         recEngine = 'mediarecorder';
       }
 
@@ -2595,19 +2636,20 @@ Aperte REC para gravar com rolagem suave!</div>
     const dur = (Date.now() - recStart - pausedAccum) / 1000;
     if (recEngine === 'mediabunny' && mbOutput) {
       recEngine = 'none';
+      const out = mbOutput, vs = mbVideoSource, as = mbAudioSource;
+      mbOutput = null; mbVideoSource = null; mbAudioSource = null;
       showToast('⏳ Finalizando MP4 Fast-Start...');
       try {
         await mbLastAddPromise;
-        if (mbVideoSource) mbVideoSource.close();
-        if (mbAudioSource) mbAudioSource.close();
-        await mbOutput.finalize();
-        const blob = new Blob([mbOutput.target.buffer], { type: 'video/mp4' });
+        if (vs) vs.close();
+        if (as) as.close();
+        await out.finalize();
+        const buf = out.target.buffer;
+        const blob = new Blob([buf], { type: 'video/mp4' });
         showRecordedModal(blob, dur, false, 'WebCodecs + Mediabunny');
       } catch (err) {
         console.error('Erro ao finalizar Mediabunny:', err);
         showToast('❌ Falha ao finalizar MP4 — tente em 720p');
-      } finally {
-        mbOutput = null; mbVideoSource = null; mbAudioSource = null;
       }
     } else if (recorder && recorder.state !== 'inactive') {
       recEngine = 'none';
@@ -2848,7 +2890,7 @@ Aperte REC para gravar com rolagem suave!</div>
   }
 
   // =========================================================
-  // Post-Recording Editor Engine v3.6
+  // Post-Recording Editor Engine
   // =========================================================
   const edOverlay = document.getElementById('editorOverlay');
   const edVideo = document.getElementById('edVideo');
@@ -3399,7 +3441,7 @@ Aperte REC para gravar com rolagem suave!</div>
         if (edCancelRequested) { showToast('Exportação cancelada.'); return; }
         const outMime = edRecorder.mimeType || mime || 'video/mp4';
         const blob = new Blob(edChunks, { type: outMime });
-        showRecordedModal(blob, edTrimEnd - edTrimStart, true, 'MediaRecorder sem timeslice');
+        showRecordedModal(blob, edTrimEnd - edTrimStart, true, 'MediaRecorder');
       };
       edRecorder.start();
       edExportEngine = 'mediarecorder';
@@ -3446,7 +3488,8 @@ Aperte REC para gravar com rolagem suave!</div>
           if (vs) vs.close();
           if (as) as.close();
           await out.finalize();
-          const blob = new Blob([out.target.buffer], { type: 'video/mp4' });
+          const buf = out.target.buffer;
+          const blob = new Blob([buf], { type: 'video/mp4' });
           cleanupEditorExportUI();
           showRecordedModal(blob, edTrimEnd - edTrimStart, true, 'WebCodecs + Mediabunny');
         }
@@ -3472,6 +3515,7 @@ Aperte REC para gravar com rolagem suave!</div>
     }
   };
   document.getElementById('btnCloseExport').onclick = () => {
+    if (isSavingVideo) return;
     try { document.getElementById('previewPlayback').pause(); } catch (e) {}
     document.getElementById('exportModal').classList.remove('show');
   };
@@ -3619,84 +3663,117 @@ Aperte REC para gravar com rolagem suave!</div>
     showToast('🎙️ Modo de microfone atualizado');
   };
 
-  // Salvamento Nativo Capacitor em blocos de 128 KB (mais leve na ponte Android)
+  // =========================================================
+  // Botão Único de Download Confiável (64 KB/bloco + Fallback Real)
+  // =========================================================
   let isSavingVideo = false;
-  async function saveBlobViaCapacitorPlugin(blob, fileName) {
-    const VideoSaver = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VideoSaver;
-    if (!VideoSaver || !VideoSaver.startSave) return false;
-    if (isSavingVideo) return true;
-    isSavingVideo = true;
 
+  async function saveViaNativeStream(bridge, isCapacitor, blob, fileName) {
     const mimeType = blob.type || 'video/mp4';
+    const totalMB = (blob.size / (1024 * 1024)).toFixed(1);
+    const CHUNK_SIZE = 64 * 1024; // 64 KB (~87 KB em base64) — seguro para vídeos de 8+ min no Android
     try {
-      showToast('⏳ Salvando vídeo na Galeria...');
-      await VideoSaver.startSave({ fileName, mimeType });
+      setSaveStatus(1, `Iniciando gravação (${totalMB} MB)...`);
+      if (isCapacitor) await bridge.startSave({ fileName, mimeType });
+      else await Promise.resolve(bridge.startSave(fileName, mimeType));
 
-      const CHUNK_SIZE = 128 * 1024;
       let offset = 0;
       let lastPct = -1;
       let chunkCount = 0;
       while (offset < blob.size) {
-        const slice = blob.slice(offset, offset + CHUNK_SIZE);
-        const b64 = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            const res = String(reader.result || '');
-            const idx = res.indexOf(',');
-            resolve(idx >= 0 ? res.slice(idx + 1) : res);
-          };
-          reader.onerror = reject;
-          reader.readAsDataURL(slice);
-        });
-        await VideoSaver.writeChunk({ data: b64 });
-        offset += CHUNK_SIZE;
+        const end = Math.min(blob.size, offset + CHUNK_SIZE);
+        const buf = await blob.slice(offset, end).arrayBuffer();
+        const b64 = arrayBufferToBase64(buf);
+        if (isCapacitor) await bridge.writeChunk({ data: b64 });
+        else await Promise.resolve(bridge.writeChunk(b64));
+
+        offset = end;
         chunkCount++;
         const pct = Math.min(99, Math.round((offset / Math.max(1, blob.size)) * 100));
-        if (pct !== lastPct) { lastPct = pct; showToast(`⏳ Salvando vídeo... ${pct}%`); }
-        if (chunkCount % 4 === 0) await new Promise(r => setTimeout(r, 0));
+        if (pct !== lastPct) {
+          lastPct = pct;
+          const doneMB = (offset / (1024 * 1024)).toFixed(1);
+          setSaveStatus(pct, `Salvando na Galeria... ${pct}% (${doneMB} / ${totalMB} MB)`);
+        }
+        if (chunkCount % 8 === 0) await new Promise(r => setTimeout(r, 0));
       }
 
-      const fin = await VideoSaver.finishSave();
+      const fin = isCapacitor ? await bridge.finishSave() : await Promise.resolve(bridge.finishSave());
       const loc = (fin && fin.location) ? fin.location : 'Movies/EstudioPro';
+      setSaveStatus(100, `✅ Vídeo salvo em ${loc}`, 'ok');
       showToast(`✅ Salvo em ${loc}!`);
-      isSavingVideo = false;
-      return true;
+      return { ok: true, location: loc };
     } catch (err) {
-      try { await VideoSaver.cancelSave(); } catch (_) {}
-      isSavingVideo = false;
-      showToast('❌ Erro ao salvar: ' + (err && err.message ? err.message : 'falha nativa'));
-      return false;
+      try {
+        if (bridge.cancelSave) await Promise.resolve(bridge.cancelSave());
+      } catch (_) {}
+      return { ok: false, error: (err && err.message) ? err.message : String(err || 'erro nativo') };
     }
   }
 
-  async function handleSaveVideo(e) {
+  function triggerDirectBrowserDownload(url, fileName) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      try { document.body.removeChild(a); } catch (e) {}
+    }, 1500);
+  }
+
+  async function handleSingleDownload() {
+    if (isSavingVideo) return;
     const blob = lastRecordedBlob;
-    if (!blob) { showToast('Nenhum vídeo em memória para guardar.'); return; }
-    const VideoSaver = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VideoSaver;
-    if (VideoSaver) {
-      if (e) e.preventDefault();
-      await saveBlobViaCapacitorPlugin(blob, lastRecordedName);
+    if (!blob || !lastModalBlobUrl) {
+      showToast('Nenhum vídeo em memória para baixar.');
       return;
     }
+
+    isSavingVideo = true;
+    const dlBtn = document.getElementById('btnDownloadRecorded');
+    dlBtn.disabled = true;
+    dlBtn.textContent = '⏳ Baixando...';
+
+    // Pausa o player de prévia para liberar RAM do decodificador durante o salvamento
+    try { document.getElementById('previewPlayback').pause(); } catch (e) {}
+
+    let nativeErr = null;
     try {
-      const file = new File([blob], lastRecordedName, { type: blob.type || 'video/mp4' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        if (e) e.preventDefault();
-        await navigator.share({ files: [file], title: 'Estúdio Pro' });
-        showToast('✅ Vídeo enviado para guardar/partilhar');
-        return;
+      // 1) Tenta plugin nativo Capacitor (VideoSaver) em blocos de 64 KB
+      const capPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VideoSaver;
+      if (capPlugin && typeof capPlugin.startSave === 'function') {
+        const res = await saveViaNativeStream(capPlugin, true, blob, lastRecordedName);
+        if (res.ok) return;
+        nativeErr = res.error;
       }
-    } catch (err) {
-      if (err && err.name === 'AbortError') return;
-    }
-    // Fallback direto se o usuário clicou no botão verde fora do APK/share sheet
-    if (e && e.currentTarget && e.currentTarget.id === 'btnShareRecorded') {
-      document.getElementById('downloadLink').click();
+
+      // 2) Tenta ponte AndroidBridge direta (caso o APK use WebView customizado)
+      const bridge = window.AndroidBridge;
+      if (bridge && typeof bridge.startSave === 'function') {
+        const res = await saveViaNativeStream(bridge, false, blob, lastRecordedName);
+        if (res.ok) return;
+        nativeErr = res.error;
+      }
+
+      // 3) Fallback real: download direto do navegador (sem navigator.share)
+      triggerDirectBrowserDownload(lastModalBlobUrl, lastRecordedName);
+      if (nativeErr) {
+        setSaveStatus(100, `⚠️ Plugin nativo falhou (${nativeErr}). Tentando download direto do navegador...`, 'err');
+      } else {
+        setSaveStatus(100, `✅ Download iniciado (${lastRecordedName}). Confira a pasta Downloads.`, 'ok');
+        showToast('✅ Download iniciado!');
+      }
+    } finally {
+      isSavingVideo = false;
+      dlBtn.disabled = false;
+      dlBtn.textContent = '⬇ Baixar Vídeo';
     }
   }
 
-  document.getElementById('btnShareRecorded').onclick = handleSaveVideo;
-  document.getElementById('downloadLink').onclick = handleSaveVideo;
+  document.getElementById('btnDownloadRecorded').onclick = handleSingleDownload;
 
   document.getElementById('chkAutoIntro').onchange = (e) => { state.autoIntro = e.target.checked; updateIntroUI(); saveState(); };
   document.getElementById('introVideoInput').onchange = async (e) => {
