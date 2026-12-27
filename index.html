@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Estúdio Pro" />
   <link rel="manifest" href="manifest.json" />
-  <title>Estúdio Pro v3.7 — Download Único Confiável (Vídeos Longos) & FPS Real</title>
+  <title>Estúdio Pro v3.8 — Câmera Limpa v3.5 + Download Único Confiável</title>
   <!-- Opcional 100% offline: coloque mediabunny.cjs na mesma pasta do index.html no APK para ativar WebCodecs + Fast-Start MP4 -->
   <script src="mediabunny.cjs" onerror="window.__mbMissing=true"></script>
   <style>
@@ -546,15 +546,16 @@ Aperte REC para gravar com rolagem suave!</div>
 
   <div class="drawer" id="drawerChroma">
     <div class="drawer-head">
-      <span>🟢 Estúdio Virtual (v3.7)</span>
+      <span>🟢 Estúdio Virtual (v3.8)</span>
       <button class="btn" onclick="closeDrawers()">Fechar</button>
     </div>
-    <div style="font-size:11px;color:#94a3b8;margin-bottom:10px" id="engineStatusLabel">Motor de gravação: verificando...</div>
+    <div style="font-size:11px;color:#94a3b8;margin-bottom:4px" id="engineStatusLabel">Motor: verificando...</div>
+    <div style="font-size:11px;color:#94a3b8;margin-bottom:10px" id="camInfoLabel">Câmera ativa: aguardando...</div>
 
     <div class="switch-card" id="chromaSwitchCard">
       <div>
         <div style="font-weight:800;font-size:13px">Projetar Estúdio Virtual ao Vivo</div>
-        <div style="font-size:11px;color:#94a3b8">Recorte suave HSV + upload GPU só em frame novo</div>
+        <div style="font-size:11px;color:#94a3b8">Recorte suave HSV + câmera aberta 24 FPS</div>
       </div>
       <input type="checkbox" id="chkChromaOn" style="width:22px;height:22px;accent-color:#22c55e;cursor:pointer" />
     </div>
@@ -927,7 +928,6 @@ Aperte REC para gravar com rolagem suave!</div>
 
   // Frame Tracking & FPS Meter
   let camFrameSeq = 0;
-  let lastUploadedCamSeq = -1;
   let lastWatchdogSeq = -1;
   let lastDecodedCount = -1;
   let staleChecks = 0;
@@ -964,7 +964,7 @@ Aperte REC para gravar com rolagem suave!</div>
   const prompterText = document.getElementById('prompterText');
 
   const state = {
-    v: 37,
+    v: 38,
     aspect: '9:16',
     quality: '720',
     layout: 'full',
@@ -1015,7 +1015,7 @@ Aperte REC para gravar com rolagem suave!</div>
   function arrayBufferToBase64(buffer) {
     const bytes = new Uint8Array(buffer);
     let binary = '';
-    const step = 0x4000; // 16 KB por chamada evita estouro de pilha no WebView
+    const step = 0x4000;
     for (let i = 0; i < bytes.length; i += step) {
       binary += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
     }
@@ -1081,6 +1081,23 @@ Aperte REC para gravar com rolagem suave!</div>
       el.innerHTML = 'Motor: <b style="color:#facc15">MediaRecorder direto</b> · Salvar 64 KB/bloco';
     }
   }
+
+  function updateCamInfoLabel() {
+    const el = document.getElementById('camInfoLabel');
+    if (!el) return;
+    const vw = camVideo.videoWidth || 0;
+    const vh = camVideo.videoHeight || 0;
+    const vTrack = camStream && camStream.getVideoTracks()[0];
+    const fps = vTrack && vTrack.getSettings ? Math.round(vTrack.getSettings().frameRate || 0) : 0;
+    if (vw && vh) {
+      el.innerHTML = `Câmera ativa: <b style="color:#86efac">${vw}×${vh}${fps ? ' · ' + fps + 'fps' : ''}</b> (Zoom ${state.camZoom === 1 ? '1x' : state.camZoom + 'x'})`;
+    } else {
+      el.textContent = 'Câmera ativa: aguardando sinal...';
+    }
+  }
+
+  camVideo.addEventListener('loadedmetadata', updateCamInfoLabel);
+  camVideo.addEventListener('resize', updateCamInfoLabel);
 
   // =========================================================
   // IndexedDB Storage
@@ -1423,7 +1440,7 @@ Aperte REC para gravar com rolagem suave!</div>
   }
 
   // =========================================================
-  // WebGL GPU Chroma Key
+  // WebGL GPU Chroma Key (idêntico à v3.5)
   // =========================================================
   const chromaCanvas = document.createElement('canvas');
   chromaCanvas.width = 720; chromaCanvas.height = 1280;
@@ -1594,7 +1611,6 @@ Aperte REC para gravar com rolagem suave!</div>
       uCamTexel: gl.getUniformLocation(prog, 'u_camTexel')
     };
     studioBgDirty = true;
-    lastUploadedCamSeq = -1;
     gl.viewport(0, 0, chromaCanvas.width, chromaCanvas.height);
   }
   initWebGL();
@@ -1626,16 +1642,12 @@ Aperte REC para gravar com rolagem suave!</div>
       gl.viewport(0, 0, targetW, targetH);
     }
 
-    const hasRvfc = 'requestVideoFrameCallback' in HTMLVideoElement.prototype && camFrameSeq > 0;
-    if (!hasRvfc || camFrameSeq !== lastUploadedCamSeq) {
-      try {
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, chromaEngine.camTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, camVideo);
-        lastUploadedCamSeq = camFrameSeq;
-      } catch (e) {
-        return false;
-      }
+    try {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, chromaEngine.camTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, camVideo);
+    } catch (e) {
+      return false;
     }
 
     if (studioBgDirty && bgProcessedCanvas.width) {
@@ -1716,7 +1728,7 @@ Aperte REC para gravar com rolagem suave!</div>
       if (![0, 3, 5].includes(state.countdownSecs)) state.countdownSecs = 3;
       if (!['user', 'environment'].includes(state.facingMode)) state.facingMode = 'user';
       if (state.micMode === 'raw') state.voiceEnhance = false;
-      state.v = 37;
+      state.v = 38;
     } else {
       if (cleanSaved.aspect) state.aspect = cleanSaved.aspect;
       if (cleanSaved.quality) state.quality = cleanSaved.quality;
@@ -1799,7 +1811,7 @@ Aperte REC para gravar com rolagem suave!</div>
       const rect = prompter.getBoundingClientRect();
       localStorage.setItem('estudioPro_v2', JSON.stringify({
         ...state,
-        v: 37,
+        v: 38,
         script: document.getElementById('scriptInput').value,
         pBox: { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' }
       }));
@@ -1826,6 +1838,7 @@ Aperte REC para gravar com rolagem suave!</div>
   function applyUI() {
     applyAspect();
     updateEngineStatusLabel();
+    updateCamInfoLabel();
     document.getElementById('btnCountdown').textContent = state.countdownSecs + 's';
     document.getElementById('btnCamZoom').textContent = state.camZoom === 1.0 ? '1x' : state.camZoom + 'x';
     document.querySelectorAll('.layout-btn').forEach(b => b.classList.toggle('active', b.dataset.layout === state.layout));
@@ -1884,7 +1897,7 @@ Aperte REC para gravar com rolagem suave!</div>
   applyUI();
 
   // =========================================================
-  // Camera + Audio Init + Anti-Freeze Watchdog
+  // Camera + Audio Init (Padrão limpo v3.5 sem crop nem min FPS)
   // =========================================================
   function showCamBanner(msg) {
     document.getElementById('camBannerMsg').textContent = msg;
@@ -1909,7 +1922,6 @@ Aperte REC para gravar com rolagem suave!</div>
     camBusy = true;
     clearTimeout(muteRecoverTimer);
     hideCamBanner();
-    lastUploadedCamSeq = -1;
 
     if (camStream) {
       camStream.getTracks().forEach(t => {
@@ -1927,21 +1939,19 @@ Aperte REC para gravar com rolagem suave!</div>
       return;
     }
 
-    const isLand = state.aspect === '16:9';
-    const isFHD = state.quality === '1080';
-    const longSide = isFHD ? 1920 : 1280;
-    const shortSide = isFHD ? 1080 : 720;
-    const wantW = isLand ? longSide : shortSide;
-    const wantH = isLand ? shortSide : longSide;
+    // Sempre solicita dimensões nativas do sensor (landscape) — o Android rotaciona sem dar zoom forçado
+    const wantW = state.quality === '1080' ? 1920 : 1280;
+    const wantH = state.quality === '1080' ? 1080 : 720;
 
     const mode = state.micMode || 'lapela';
     const audioConstraint = mode === 'room'
-      ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true, sampleRate: { ideal: 48000 } }
-      : { echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: { ideal: 48000 } };
+      ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      : { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 
     const attempts = [
-      { video: { facingMode: state.facingMode, width: { ideal: wantW }, height: { ideal: wantH }, frameRate: { ideal: 30, min: 20, max: 30 } }, audio: audioConstraint },
-      { video: { facingMode: state.facingMode, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: true },
+      { video: { facingMode: state.facingMode, width: { ideal: wantW }, height: { ideal: wantH }, frameRate: { ideal: 24, max: 24 } }, audio: audioConstraint },
+      { video: { facingMode: state.facingMode, width: { ideal: wantW }, height: { ideal: wantH } }, audio: audioConstraint },
+      { video: { facingMode: state.facingMode }, audio: true },
       { video: { facingMode: state.facingMode }, audio: false }
     ];
 
@@ -1949,7 +1959,7 @@ Aperte REC para gravar com rolagem suave!</div>
     for (let i = 0; i < attempts.length; i++) {
       try {
         camStream = await navigator.mediaDevices.getUserMedia(attempts[i]);
-        if (i === 2) {
+        if (i === 3) {
           showCamBanner('Câmera ativa sem microfone. Libere o Microfone nas Permissões do app no Android.');
         }
         break;
@@ -1995,10 +2005,10 @@ Aperte REC para gravar com rolagem suave!</div>
     lastWatchdogSeq = camFrameSeq;
     lastDecodedCount = camVideo.getVideoPlaybackQuality ? camVideo.getVideoPlaybackQuality().totalVideoFrames : -1;
     startFrameTracker();
+    updateCamInfoLabel();
 
     camBusy = false;
     if (isAutoRecover) showToast('🔄 Câmera descongelada automaticamente');
-    else if (state.chromaOn) setTimeout(() => autoDetectGreen(true), 600);
   }
 
   setInterval(() => {
@@ -2513,7 +2523,6 @@ Aperte REC para gravar com rolagem suave!</div>
     if (isRecording || isCountingDown) return;
     isCountingDown = true;
     try {
-      // Libera vídeo anterior da RAM antes de iniciar nova gravação longa
       if (lastRecordedBlob && !editorOpen) {
         const prevPlay = document.getElementById('previewPlayback');
         try { prevPlay.pause(); prevPlay.removeAttribute('src'); prevPlay.load(); } catch (e) {}
@@ -2675,7 +2684,7 @@ Aperte REC para gravar com rolagem suave!</div>
     }
   };
 
-  // Topbar Controls
+  // Topbar Controls (trocar 9:16 <-> 16:9 sem reiniciar a câmera)
   document.getElementById('btnAspect').onclick = () => {
     if (isRecording) return;
     state.aspect = state.aspect === '9:16' ? '16:9' : '9:16';
@@ -2685,7 +2694,7 @@ Aperte REC para gravar com rolagem suave!</div>
       state.studioSlot = matchSlot.id;
       applyActiveStudioSlot(false);
     }
-    applyAspect(); saveState(); initCamera(false);
+    applyAspect(); saveState();
   };
   document.getElementById('btnCountdown').onclick = (e) => {
     state.countdownSecs = state.countdownSecs === 3 ? 5 : state.countdownSecs === 5 ? 0 : 3;
@@ -2695,6 +2704,7 @@ Aperte REC para gravar com rolagem suave!</div>
   document.getElementById('btnCamZoom').onclick = (e) => {
     state.camZoom = state.camZoom === 1.0 ? 1.15 : state.camZoom === 1.15 ? 1.3 : state.camZoom === 1.3 ? 0.85 : 1.0;
     e.target.textContent = state.camZoom === 1.0 ? '1x' : state.camZoom + 'x';
+    updateCamInfoLabel();
     saveState();
   };
   document.getElementById('btnFlip').onclick = () => {
@@ -3671,7 +3681,7 @@ Aperte REC para gravar com rolagem suave!</div>
   async function saveViaNativeStream(bridge, isCapacitor, blob, fileName) {
     const mimeType = blob.type || 'video/mp4';
     const totalMB = (blob.size / (1024 * 1024)).toFixed(1);
-    const CHUNK_SIZE = 64 * 1024; // 64 KB (~87 KB em base64) — seguro para vídeos de 8+ min no Android
+    const CHUNK_SIZE = 64 * 1024;
     try {
       setSaveStatus(1, `Iniciando gravação (${totalMB} MB)...`);
       if (isCapacitor) await bridge.startSave({ fileName, mimeType });
@@ -3737,12 +3747,10 @@ Aperte REC para gravar com rolagem suave!</div>
     dlBtn.disabled = true;
     dlBtn.textContent = '⏳ Baixando...';
 
-    // Pausa o player de prévia para liberar RAM do decodificador durante o salvamento
     try { document.getElementById('previewPlayback').pause(); } catch (e) {}
 
     let nativeErr = null;
     try {
-      // 1) Tenta plugin nativo Capacitor (VideoSaver) em blocos de 64 KB
       const capPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VideoSaver;
       if (capPlugin && typeof capPlugin.startSave === 'function') {
         const res = await saveViaNativeStream(capPlugin, true, blob, lastRecordedName);
@@ -3750,7 +3758,6 @@ Aperte REC para gravar com rolagem suave!</div>
         nativeErr = res.error;
       }
 
-      // 2) Tenta ponte AndroidBridge direta (caso o APK use WebView customizado)
       const bridge = window.AndroidBridge;
       if (bridge && typeof bridge.startSave === 'function') {
         const res = await saveViaNativeStream(bridge, false, blob, lastRecordedName);
@@ -3758,7 +3765,6 @@ Aperte REC para gravar com rolagem suave!</div>
         nativeErr = res.error;
       }
 
-      // 3) Fallback real: download direto do navegador (sem navigator.share)
       triggerDirectBrowserDownload(lastModalBlobUrl, lastRecordedName);
       if (nativeErr) {
         setSaveStatus(100, `⚠️ Plugin nativo falhou (${nativeErr}). Tentando download direto do navegador...`, 'err');
