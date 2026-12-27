@@ -43,11 +43,13 @@
       width: 100%; height: auto; max-height: 100%; max-width: 100%; aspect-ratio: 16/9;
     }
 
+    /* Keep hidden video elements rendered at 2x2px instead of display:none so Android WebView/Chrome never suspends camera decoding */
     .hidden-media {
       position: fixed; top: 0; left: 0; width: 2px; height: 2px;
       opacity: 0.001; pointer-events: none; z-index: -1;
     }
 
+    /* Non-blocking Camera Status Banner */
     #camBanner {
       position: fixed; top: calc(env(safe-area-inset-top, 8px) + 50px); left: 10px; right: 10px;
       z-index: 46; background: rgba(127, 29, 29, 0.95); border: 1px solid #f87171;
@@ -58,6 +60,7 @@
     #camBanner.show { display: flex; }
     #camBannerMsg { flex: 1; line-height: 1.35; }
 
+    /* Toast feedback */
     #toast {
       position: fixed; top: calc(env(safe-area-inset-top, 8px) + 52px); left: 50%;
       transform: translateX(-50%); z-index: 48;
@@ -67,6 +70,7 @@
     }
     #toast.show { display: inline-flex; }
 
+    /* Eyedropper Picking Banner */
     #pickBanner {
       position: fixed; top: calc(env(safe-area-inset-top, 8px) + 52px); left: 50%;
       transform: translateX(-50%); z-index: 45;
@@ -78,6 +82,7 @@
     #pickBanner.show { display: inline-flex; }
     body.picking-color #stage { cursor: crosshair; }
 
+    /* Top Bar */
     .topbar {
       position: fixed; top: env(safe-area-inset-top, 8px); left: 10px; right: 10px;
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
@@ -103,9 +108,11 @@
     .rec-dot.paused { background: #facc15; }
     @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
 
+    /* VU Meter */
     .vu-wrap { width: 40px; height: 6px; background: rgba(255,255,255,.15); border-radius: 99px; overflow: hidden; }
     .vu-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #22c55e, #facc15, #ef4444); }
 
+    /* Layout Switcher */
     .layouts {
       position: fixed; bottom: calc(env(safe-area-inset-bottom, 10px) + 88px); left: 50%;
       transform: translateX(-50%); display: flex; gap: 4px; z-index: 25;
@@ -120,6 +127,7 @@
     }
     .layout-btn.active { background: #fff; color: #09090b; }
 
+    /* Bottom Dock */
     .dock {
       position: fixed; bottom: calc(env(safe-area-inset-bottom, 10px) + 10px); left: 8px; right: 8px;
       display: flex; align-items: center; justify-content: space-between; gap: 5px;
@@ -154,6 +162,7 @@
     }
     .pause-btn.show { display: inline-flex; }
 
+    /* Draggable & Resizable Teleprompter */
     #prompter {
       position: fixed; top: 56px; left: 50%; transform: translateX(-50%);
       width: min(92vw, 380px); height: 200px;
@@ -205,6 +214,7 @@
       border-bottom-right-radius: 14px;
     }
 
+    /* Slide-Up Drawers */
     .drawer {
       position: fixed; left: 0; right: 0; bottom: 0; max-height: 80vh;
       background: var(--panel);
@@ -235,6 +245,7 @@
     .btn.yellow { background: var(--accent2); border-color: var(--accent2); color: #09090b; }
     .btn.green { background: var(--green); border-color: var(--green); color: #052e16; }
 
+    /* Chroma UI Extras */
     .switch-card {
       display: flex; align-items: center; justify-content: space-between;
       background: rgba(255,255,255,.06); border: 1px solid var(--border);
@@ -263,6 +274,7 @@
       padding: 1px 5px; border-radius: 4px; background: rgba(0,0,0,.75);
     }
 
+    /* Countdown Overlay */
     #countdown {
       position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
       font-size: 96px; font-weight: 900; color: #fff; text-shadow: 0 4px 30px rgba(0,0,0,.8);
@@ -270,9 +282,11 @@
     }
     #countdown.show { display: flex; }
 
+    /* Clean mode */
     body.clean-ui .topbar, body.clean-ui .layouts, body.clean-ui .dock { opacity: 0.08; }
     body.clean-ui .topbar:hover, body.clean-ui .dock:hover { opacity: 1; }
 
+    /* Video Export Modal */
     #exportModal {
       position: fixed; inset: 0; background: rgba(0,0,0,.88); z-index: 60;
       display: none; align-items: center; justify-content: center; padding: 16px;
@@ -284,6 +298,9 @@
     }
     .modal-card video { width: 100%; max-height: 52vh; border-radius: 12px; background: #000; margin: 10px 0; }
 
+    /* =========================================================
+       Post-Recording Print Overlay Editor (v2.9)
+       ========================================================= */
     #editorOverlay {
       position: fixed; inset: 0; z-index: 55;
       background: #09090b; color: var(--text);
@@ -321,6 +338,7 @@
     }
     #edEmptyMsg.hide { display: none; }
 
+    /* Timeline & Markers */
     .ed-transport {
       padding: 8px 10px; background: #111116; display: flex; flex-direction: column; gap: 6px;
     }
@@ -342,6 +360,7 @@
       font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; color: #e2e8f0;
     }
 
+    /* Overlay Cards List */
     .ed-list-panel {
       flex: 1; overflow-y: auto; padding: 10px 10px calc(env(safe-area-inset-bottom, 10px) + 16px);
       display: flex; flex-direction: column; gap: 8px; min-height: 0;
@@ -397,6 +416,7 @@
       padding: 6px 8px; font-size: 12px; border-radius: 8px;
     }
 
+    /* Render Progress Modal inside Editor */
     #edRenderOverlay {
       position: fixed; inset: 0; z-index: 65; background: rgba(0,0,0,0.9);
       display: none; align-items: center; justify-content: center; padding: 16px;
@@ -411,6 +431,7 @@
       transition: width 120ms linear;
     }
 
+    /* Side-by-side layout on Landscape phones (e.g. S25 Ultra in 16:9) */
     @media (orientation: landscape) and (max-height: 560px) {
       .ed-main { flex-direction: row; }
       .ed-stage-panel {
@@ -420,6 +441,7 @@
       .ed-list-panel { width: 48%; }
     }
 
+    /* 4 Saved Studio Slots Grid (v3.0) */
     .studio-slots {
       display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px;
     }
@@ -437,6 +459,7 @@
     }
     .slot-btn.has-img .slot-dot { background: var(--green); box-shadow: 0 0 6px var(--green); }
 
+    /* Editor Trim & Audio/Music Controls (v3.0) */
     .ed-trim-cut {
       position: absolute; top: 0; bottom: 0;
       background: rgba(239, 68, 68, 0.42); pointer-events: none; z-index: 2;
@@ -470,24 +493,29 @@
 <div id="app">
   <canvas id="stage" width="720" height="1280"></canvas>
 
+  <!-- Active Offscreen Media Sources (NOT display:none to prevent Android WebView freeze) -->
   <video id="camVideo" class="hidden-media" playsinline autoplay muted></video>
   <video id="reactVideo" class="hidden-media" playsinline loop crossorigin="anonymous"></video>
   <video id="edVideo" class="hidden-media" playsinline preload="auto"></video>
   <audio id="edMusicAudio" class="hidden-media" loop preload="auto"></audio>
   <video id="introVideo" class="hidden-media" playsinline preload="auto"></video>
 
+  <!-- Non-blocking Camera Status Banner -->
   <div id="camBanner">
     <div id="camBannerMsg">Câmera pausada ou sem permissão.</div>
     <button class="btn yellow" id="btnRetryCam" style="padding:6px 10px;white-space:nowrap">🔄 Ativar</button>
   </div>
 
+  <!-- Quick Feedback Toast -->
   <div id="toast"></div>
 
+  <!-- Eyedropper Instruction Banner -->
   <div id="pickBanner">
     <span>🎯 Toque no pano verde na tela para calibrar</span>
     <button class="mini-btn" id="btnCancelPick">Cancelar</button>
   </div>
 
+  <!-- Top Bar -->
   <div class="topbar">
     <div class="pill">
       <span id="recDot" class="rec-dot"></span>
@@ -505,6 +533,7 @@
     </div>
   </div>
 
+  <!-- Draggable & Resizable Teleprompter -->
   <div id="prompter">
     <div class="prompter-bar" id="prompterDrag">
       <span>✥ Teleprompter (Não grava)</span>
@@ -531,6 +560,7 @@ Aperte REC para gravar com rolagem suave!</div>
     <div class="resize-handle" id="prompterResize"></div>
   </div>
 
+  <!-- Live Layout Switcher -->
   <div class="layouts">
     <button class="layout-btn active" data-layout="full">Câmera</button>
     <button class="layout-btn" data-layout="split">Dividida</button>
@@ -538,6 +568,7 @@ Aperte REC para gravar com rolagem suave!</div>
     <button class="layout-btn" data-layout="pip">React PiP</button>
   </div>
 
+  <!-- Bottom Dock -->
   <div class="dock">
     <button class="dock-btn" data-drawer="drawerMedia"><span class="ico">🖼️</span><span>Mídia</span></button>
     <button class="dock-btn" id="btnDockChroma" data-drawer="drawerChroma"><span class="ico">🟢</span><span>Estúdio</span></button>
@@ -548,6 +579,7 @@ Aperte REC para gravar com rolagem suave!</div>
     <button class="dock-btn" id="btnTogglePrompter"><span class="ico">💬</span><span>Texto</span></button>
   </div>
 
+  <!-- Drawer: Estúdio Virtual (Chroma Key HSV GPU v2.8) -->
   <div class="drawer" id="drawerChroma">
     <div class="drawer-head">
       <span>🟢 Estúdio Virtual (v3.3 AndroidBridge)</span>
@@ -604,7 +636,7 @@ Aperte REC para gravar com rolagem suave!</div>
     <div class="switch-card" id="voiceSwitchCard">
       <div>
         <div style="font-weight:800;font-size:13px">🎙️ Voz de Estúdio ao Vivo</div>
-        <div style="font-size:11px;color:#94a3b8">Corte de ruído grave (110 Hz) + compressor vocal na gravação</div>
+        <div style="font-size:11px;color:#94a3b8">Corte de ruído grave (80 Hz) + compressor vocal na gravação</div>
       </div>
       <input type="checkbox" id="chkVoiceEnhance" checked style="width:22px;height:22px;accent-color:#22c55e;cursor:pointer" />
     </div>
@@ -672,6 +704,7 @@ Aperte REC para gravar com rolagem suave!</div>
     </div>
   </div>
 
+  <!-- Drawer: Mídia -->
   <div class="drawer" id="drawerMedia">
     <div class="drawer-head">
       <span>🖼️ Mídia (Prints & Vídeo React)</span>
@@ -721,6 +754,7 @@ Aperte REC para gravar com rolagem suave!</div>
     </div>
   </div>
 
+  <!-- Drawer: Roteiro / Teleprompter -->
   <div class="drawer" id="drawerScript">
     <div class="drawer-head">
       <span>📜 Roteiro & Teleprompter</span>
@@ -749,6 +783,7 @@ Aperte REC para gravar com rolagem suave!</div>
     </div>
   </div>
 
+  <!-- Drawer: Tarja -->
   <div class="drawer" id="drawerBanner">
     <div class="drawer-head">
       <span>🏷️ Tarja de Gancho Visual</span>
@@ -781,6 +816,7 @@ Aperte REC para gravar com rolagem suave!</div>
 
   <div id="countdown">3</div>
 
+  <!-- Export Modal -->
   <div id="exportModal">
     <div class="modal-card">
       <h3 id="exportModalTitle" style="margin:0 0 6px">🎬 Vídeo Gravado!</h3>
@@ -794,6 +830,7 @@ Aperte REC para gravar com rolagem suave!</div>
     </div>
   </div>
 
+  <!-- Post-Recording Print Overlay Editor (v2.9) -->
   <div id="editorOverlay">
     <div class="ed-header">
       <span class="ed-title">✂️ Pós-Produção (Prints no Vídeo)</span>
@@ -888,6 +925,7 @@ Aperte REC para gravar com rolagem suave!</div>
     </div>
   </div>
 
+  <!-- Editor Export Progress Overlay -->
   <div id="edRenderOverlay">
     <div class="modal-card">
       <h3 style="margin:0 0 6px">⚙️ Renderizando Vídeo Final</h3>
@@ -922,6 +960,7 @@ Aperte REC para gravar com rolagem suave!</div>
   let pickingColor = false;
   let toastTimer = null;
 
+  // Anti-Freeze Camera Frame Watchdog
   let camFrameSeq = 0;
   let lastWatchdogSeq = -1;
   let lastDecodedCount = -1;
@@ -929,11 +968,14 @@ Aperte REC para gravar com rolagem suave!</div>
   let camOpenedAt = 0;
   let muteRecoverTimer = null;
 
+  // Audio Mixer
   let audioCtx, audioDest, micSource, micDryGain, micWetGain, reactSource, reactGain, analyser, vuData;
 
+  // Recording state
   let recorder = null, chunks = [], isRecording = false, isPaused = false;
   let recStart = 0, pausedAccum = 0, pauseStart = 0, countdownSecs = 3;
 
+  // Prompter state
   let scrolling = false;
   let scrollPos = 0;
   let lastFrameTime = performance.now();
@@ -961,6 +1003,7 @@ Aperte REC para gravar com rolagem suave!</div>
     bannerText: 'URGENTE: VEJA O QUE ESTÁ ACONTECENDO EM BRASÍLIA',
     bannerStyle: 'plantao',
     bannerPos: 'mid',
+    // Studio & Audio v3.0
     voiceEnhance: true,
     micMode: 'lapela',
     autoIntro: true,
@@ -983,6 +1026,9 @@ Aperte REC para gravar com rolagem suave!</div>
     toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
   }
 
+  // =========================================================
+  // IndexedDB Storage for Offline Virtual Studio Background
+  // =========================================================
   const DB_NAME = 'EstudioProAssets', DB_STORE = 'studio';
   function openAssetsDB() {
     return new Promise((resolve, reject) => {
@@ -999,7 +1045,7 @@ Aperte REC para gravar com rolagem suave!</div>
     { id: 'cristo_916', label: 'Cristo 9:16', channel: 'cristo', aspect: '9:16' },
     { id: 'cristo_169', label: 'Cristo 16:9', channel: 'cristo', aspect: '16:9' }
   ];
-  const studioSlotImages = {};
+  const studioSlotImages = {}; // slotId -> HTMLImageElement
 
   function getSlotMeta(slotId) {
     return STUDIO_SLOTS.find(s => s.id === slotId) || STUDIO_SLOTS[0];
@@ -1154,6 +1200,7 @@ Aperte REC para gravar com rolagem suave!</div>
     if (!txt.includes('[VINHETA]')) return;
     const maxScroll = Math.max(1, viewport.scrollHeight - viewport.clientHeight);
     const ratio = viewport.scrollTop / maxScroll;
+    // Detect [VINHETA] roughly in the opening quarter of the script once per recording
     const markerIdx = txt.indexOf('[VINHETA]');
     const approxRatio = markerIdx / Math.max(1, txt.length);
     if (!introTriggeredLines.has('auto') && ratio >= Math.max(0.04, approxRatio - 0.04)) {
@@ -1162,6 +1209,9 @@ Aperte REC para gravar com rolagem suave!</div>
     }
   }
 
+  // =========================================================
+  // Default Studio + Pre-blurred Offscreen Cache
+  // =========================================================
   function createDefaultStudioCanvas() {
     const c = document.createElement('canvas');
     c.width = 1280; c.height = 720;
@@ -1218,6 +1268,9 @@ Aperte REC para gravar com rolagem suave!</div>
   setStudioPreviewFromSource(studioBgSource);
   rebuildProcessedBg();
 
+  // =========================================================
+  // Auto-Detect Green Screen Color from Live Camera Feed
+  // =========================================================
   const sampleCanvas = document.createElement('canvas');
   sampleCanvas.width = 96;
   sampleCanvas.height = 96;
@@ -1293,6 +1346,9 @@ Aperte REC para gravar com rolagem suave!</div>
     }
   }
 
+  // =========================================================
+  // WebGL GPU Chroma Key v2.8 (Top-Anchored Zoom + Edge Feather + Context Recovery)
+  // =========================================================
   const chromaCanvas = document.createElement('canvas');
   chromaCanvas.width = 720;
   chromaCanvas.height = 1280;
@@ -1362,6 +1418,8 @@ Aperte REC para gravar com rolagem suave!</div>
       }
 
       void main() {
+        // Top-anchored studio zoom (pivotY = 0.85) so zooming in hides the floor WITHOUT cutting the top sign!
+        // u_bgOffsetY > 0 moves studio UP; u_bgOffsetY < 0 moves studio/sign DOWN.
         vec2 bgUv;
         bgUv.x = (v_texCoord.x - 0.5) * (u_bgUvScale.x / max(u_bgZoom, 0.1)) + 0.5;
         bgUv.y = (v_texCoord.y - 0.85) * (u_bgUvScale.y / max(u_bgZoom, 0.1)) + 0.85 - u_bgOffsetY;
@@ -1381,6 +1439,7 @@ Aperte REC para gravar com rolagem suave!</div>
         float dhCenter = 0.0;
         float aCenter = calcKeyAlpha(camColor, dhCenter);
 
+        // Subtle 5-tap edge feathering to soften contours during fast head movement
         float dTmp = 0.0;
         float alpha = aCenter;
         if (aCenter > 0.005 && aCenter < 0.995) {
@@ -1392,6 +1451,7 @@ Aperte REC para gravar com rolagem suave!</div>
         }
         alpha = alpha * alpha * (3.0 - 2.0 * alpha);
 
+        // Adaptive Despill
         float hueTol = 0.025 + u_similarity * 0.15;
         float hueSmooth = max(0.015, u_smoothness * 0.14);
         float maxRB = max(camColor.r, camColor.b);
@@ -1517,6 +1577,7 @@ Aperte REC para gravar com rolagem suave!</div>
       gl.viewport(0, 0, targetW, targetH);
     }
 
+    // Always upload live camera frame at 30 FPS (avoids currentTime stall bug on Android MediaStreams)
     try {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, chromaEngine.camTex);
@@ -1554,6 +1615,7 @@ Aperte REC para gravar com rolagem suave!</div>
     return true;
   }
 
+  // Load saved settings with clean migration to v2.8 (resets broken v2.7 bgY/bgZoom offset)
   try {
     const saved = JSON.parse(localStorage.getItem('estudioPro_v2') || '{}');
     if (saved.script) {
@@ -1575,6 +1637,7 @@ Aperte REC para gravar com rolagem suave!</div>
       if (!state.studioSlot) state.studioSlot = state.aspect === '16:9' ? 'legado_169' : 'legado_916';
       state.v = 33;
     } else {
+      // Preserve user's calibrated green color, speed, aspect, layout, banner, etc.
       if (saved.aspect) state.aspect = saved.aspect;
       if (saved.quality) state.quality = saved.quality;
       if (saved.speed && saved.speed <= 60) state.speed = saved.speed;
@@ -1588,6 +1651,10 @@ Aperte REC para gravar com rolagem suave!</div>
       if (saved.bannerStyle) state.bannerStyle = saved.bannerStyle;
       if (saved.bannerPos) state.bannerPos = saved.bannerPos;
       if (typeof saved.chromaOn === 'boolean') state.chromaOn = saved.chromaOn;
+      if (saved.v === 27 && saved.chromaColor) state.chromaColor = saved.chromaColor;
+      if (saved.v === 27 && typeof saved.chromaSim === 'number') state.chromaSim = saved.chromaSim;
+      if (saved.v === 27 && typeof saved.chromaSpill === 'number') state.chromaSpill = saved.chromaSpill;
+      // Intentionally keep new v2.8 defaults for chromaBgZoom (1.08), chromaBgY (0.00), chromaSmooth (0.18)
     }
   } catch (e) {}
 
@@ -1627,6 +1694,7 @@ Aperte REC para gravar com rolagem suave!</div>
         });
       }
     }
+    // Migrate legacy single bgImage into active slot if empty
     if (!studioSlotImages[state.studioSlot]) {
       const legacyBlob = await loadStudioKeyBlob('bgImage');
       if (legacyBlob) {
@@ -1725,6 +1793,9 @@ Aperte REC para gravar com rolagem suave!</div>
   }
   applyUI();
 
+  // =========================================================
+  // Reliable Camera + Audio Init + Auto-Freeze Watchdog
+  // =========================================================
   function showCamBanner(msg) {
     document.getElementById('camBannerMsg').textContent = msg;
     document.getElementById('camBanner').classList.add('show');
@@ -1771,6 +1842,8 @@ Aperte REC para gravar com rolagem suave!</div>
     const mode = state.micMode || 'lapela';
     const audioConstraint = mode === 'room'
       ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      : mode === 'raw'
+      ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
       : { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
     const attempts = [
       { video: { facingMode, width: { ideal: wantW }, height: { ideal: wantH }, frameRate: { ideal: 24, max: 24 } }, audio: audioConstraint },
@@ -1806,6 +1879,7 @@ Aperte REC para gravar com rolagem suave!</div>
       return;
     }
 
+    // Watch for Android OS silently dropping or muting the camera track
     const vTrack = camStream.getVideoTracks()[0];
     if (vTrack) {
       vTrack.onended = () => {
@@ -1850,6 +1924,7 @@ Aperte REC para gravar com rolagem suave!</div>
     }
   }
 
+  // Watchdog: every 2 seconds checks if camera frames actually advanced; auto-recovers without needing camera flip!
   setInterval(() => {
     if (document.hidden || camBusy || isRecording || editorOpen) return;
     if (!camStream) return;
@@ -1900,6 +1975,7 @@ Aperte REC para gravar com rolagem suave!</div>
       analyser.fftSize = 128;
       vuData = new Uint8Array(analyser.frequencyBinCount);
 
+      // Build studio voice chain (80Hz highpass -> gentle vocal clarity -> broadcast compressor -> makeup)
       micDryGain = audioCtx.createGain();
       micWetGain = audioCtx.createGain();
       const hp = audioCtx.createBiquadFilter();
@@ -1964,6 +2040,7 @@ Aperte REC para gravar com rolagem suave!</div>
   document.getElementById('btnRetryCam').onclick = () => initCamera(false);
   document.getElementById('btnReconnectCam').onclick = () => { closeDrawers(); initCamera(false); };
 
+  // Drawing Helpers
   function drawCover(src, dx, dy, dw, dh, mirror = false, zoom = 1, offsetY = 0) {
     const sw = src.videoWidth || src.naturalWidth || src.width || 0;
     const sh = src.videoHeight || src.naturalHeight || src.height || 0;
@@ -2171,6 +2248,9 @@ Aperte REC para gravar com rolagem suave!</div>
     requestAnimationFrame(renderLoop);
   }
 
+  // =========================================================
+  // Eyedropper & Auto-Detect Controls
+  // =========================================================
   function stopColorPick() {
     pickingColor = false;
     document.body.classList.remove('picking-color');
@@ -2219,6 +2299,7 @@ Aperte REC para gravar com rolagem suave!</div>
     document.getElementById('drawerChroma').classList.add('open');
   });
 
+  // Chroma Drawer Controls
   document.getElementById('chkChromaOn').onchange = (e) => {
     if (e.target.checked && !chromaEngine) {
       initWebGL();
@@ -2316,6 +2397,7 @@ Aperte REC para gravar com rolagem suave!</div>
     applyAspect(); saveState(); initCamera(false);
   };
 
+  // Recording Logic
   async function startRecording() {
     if (audioCtx && audioCtx.state === 'suspended') await audioCtx.resume();
     if (countdownSecs > 0) {
@@ -2400,9 +2482,11 @@ Aperte REC para gravar com rolagem suave!</div>
     }
   };
 
+  // Topbar Controls
   document.getElementById('btnAspect').onclick = () => {
     if (isRecording) return;
     state.aspect = state.aspect === '9:16' ? '16:9' : '9:16';
+    // Automatically match the active channel's saved background for the new orientation
     const curMeta = getSlotMeta(state.studioSlot);
     const matchSlot = STUDIO_SLOTS.find(s => s.channel === curMeta.channel && s.aspect === state.aspect);
     if (matchSlot) {
@@ -2429,6 +2513,7 @@ Aperte REC para gravar com rolagem suave!</div>
     else document.exitFullscreen?.();
   };
 
+  // Layout Switcher
   document.querySelectorAll('.layout-btn').forEach(btn => {
     btn.onclick = () => {
       document.querySelectorAll('.layout-btn').forEach(b => b.classList.remove('active'));
@@ -2437,6 +2522,7 @@ Aperte REC para gravar com rolagem suave!</div>
     };
   });
 
+  // Drawers
   window.closeDrawers = () => document.querySelectorAll('.drawer').forEach(d => d.classList.remove('open'));
   document.querySelectorAll('[data-drawer]').forEach(btn => {
     btn.onclick = () => {
@@ -2448,6 +2534,7 @@ Aperte REC para gravar com rolagem suave!</div>
   });
   document.getElementById('btnTogglePrompter').onclick = () => prompter.classList.toggle('hidden');
 
+  // Media Uploads
   function renderThumbs() {
     const wrap = document.getElementById('thumbs');
     wrap.innerHTML = '';
@@ -2510,6 +2597,7 @@ Aperte REC para gravar com rolagem suave!</div>
   document.getElementById('imgPosY').oninput = (e) => { state.posY = parseInt(e.target.value); document.getElementById('posYVal').textContent = state.posY; };
   document.getElementById('chkFrame').onchange = (e) => { state.frame = e.target.checked; };
 
+  // Script & Prompter Controls
   document.getElementById('scriptInput').oninput = (e) => { prompterText.textContent = e.target.value; saveState(); };
   document.getElementById('prompterSpeed').oninput = (e) => {
     state.speed = +e.target.value;
@@ -2540,11 +2628,13 @@ Aperte REC para gravar com rolagem suave!</div>
     saveState();
   };
 
+  // Banner Controls
   document.getElementById('bannerOn').onchange = (e) => { state.bannerOn = e.target.checked; saveState(); };
   document.getElementById('bannerText').oninput = (e) => { state.bannerText = e.target.value; saveState(); };
   document.getElementById('bannerStyle').onchange = (e) => { state.bannerStyle = e.target.value; saveState(); };
   document.getElementById('bannerPos').onchange = (e) => { state.bannerPos = e.target.value; saveState(); };
 
+  // Drag & Resize Teleprompter
   let dragMode = null, startX, startY, origLeft, origTop, origW, origH;
   function beginPointer(e, mode) {
     e.preventDefault();
@@ -2586,6 +2676,10 @@ Aperte REC para gravar com rolagem suave!</div>
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
+
+  // =========================================================
+  // Post-Recording Editor Engine v3.0 (Prints + Trim + Voice + Music)
+  // =========================================================
   const edOverlay = document.getElementById('editorOverlay');
   const edVideo = document.getElementById('edVideo');
   const edMusicAudio = document.getElementById('edMusicAudio');
@@ -2602,7 +2696,7 @@ Aperte REC para gravar com rolagem suave!</div>
   let edDuration = 0;
   let edTrimStart = 0;
   let edTrimEnd = 0;
-  let edOverlays = [];
+  let edOverlays = []; // { id, img, name, start, duration, mode, scale }
   let edNextId = 1;
   let edRafId = null;
   let edExporting = false;
@@ -2616,6 +2710,7 @@ Aperte REC para gravar com rolagem suave!</div>
   let edMusicVol = 0.12;
   let edVoiceEnhance = false;
 
+  // Dedicated AudioContext for Editor Video Voice Chain + Background Music Mixing
   let edAudioCtx = null, edAudioSource = null, edAudioDest = null, edRecGain = null, edMonGain = null;
   let edVoiceDryGain = null, edVoiceWetGain = null, edMusicSource = null, edMusicGain = null;
 
@@ -2636,6 +2731,7 @@ Aperte REC para gravar com rolagem suave!</div>
       edMonGain = edAudioCtx.createGain();
       edMonGain.gain.value = 1.0;
 
+      // Voice bus (dry + optional 80Hz highpass/presence/compressor)
       const voiceSum = edAudioCtx.createGain();
       edVoiceDryGain = edAudioCtx.createGain();
       edVoiceWetGain = edAudioCtx.createGain();
@@ -2659,6 +2755,7 @@ Aperte REC para gravar com rolagem suave!</div>
       voiceSum.connect(edRecGain);
       voiceSum.connect(edMonGain);
 
+      // Background Music bus
       edMusicSource = edAudioCtx.createMediaElementSource(edMusicAudio);
       edMusicGain = edAudioCtx.createGain();
       edMusicGain.gain.value = edMusicVol;
@@ -2732,6 +2829,7 @@ Aperte REC para gravar com rolagem suave!</div>
     edOverlay.classList.add('show');
 
     if (useLastRecorded && lastRecordedBlobUrl) {
+      // Avoid double-compressing if live recording already used Voice Enhance
       edVoiceEnhance = !state.voiceEnhance;
       document.getElementById('chkEdVoice').checked = edVoiceEnhance;
       updateEditorVoiceRouting();
@@ -2944,6 +3042,7 @@ Aperte REC para gravar com rolagem suave!</div>
         drawEditorFrame();
         const cur = edVideo.currentTime || 0;
         if (!edExporting) {
+          // Stop preview neatly at Trim End
           if (!edVideo.paused && edTrimEnd > edTrimStart && cur >= edTrimEnd) {
             pauseEditorPlayback();
             try { edVideo.currentTime = edTrimEnd; } catch (e) {}
@@ -2968,6 +3067,7 @@ Aperte REC para gravar com rolagem suave!</div>
           document.getElementById('edProgPct').textContent = `${pct}%`;
           document.getElementById('edRenderStatus').textContent = `Renderizando: ${fmtTime(rel)} / ${fmtTime(trimSpan)}`;
 
+          // Smooth music fade-in (1.2s) and fade-out (1.5s) during export
           if (edHasMusic && edMusicGain) {
             let fade = 1.0;
             const fadeIn = Math.min(1.2, trimSpan * 0.25);
@@ -2991,6 +3091,7 @@ Aperte REC para gravar com rolagem suave!</div>
     edMarkersEl.innerHTML = '';
     const dur = Math.max(0.5, edDuration || 10);
 
+    // Shaded trimmed-out start region
     if (edTrimStart > 0.05) {
       const cutL = document.createElement('div');
       cutL.className = 'ed-trim-cut';
@@ -3004,6 +3105,7 @@ Aperte REC para gravar com rolagem suave!</div>
       edMarkersEl.appendChild(edgeL);
     }
 
+    // Shaded trimmed-out end region
     if (edTrimEnd > 0 && edTrimEnd < dur - 0.05) {
       const endPct = Math.max(0, Math.min(100, (edTrimEnd / dur) * 100));
       const cutR = document.createElement('div');
@@ -3018,6 +3120,7 @@ Aperte REC para gravar com rolagem suave!</div>
       edMarkersEl.appendChild(edgeR);
     }
 
+    // Yellow print markers
     edOverlays.forEach(ov => {
       const bar = document.createElement('div');
       bar.className = 'ed-marker-bar';
@@ -3139,6 +3242,7 @@ Aperte REC para gravar com rolagem suave!</div>
     });
   }
 
+  // Export final video with Trim + Prints + Voice Studio + Background Music (100% offline)
   async function startEditorExport() {
     if (!edLoaded || !edDuration) {
       showToast('Carregue ou grave um vídeo primeiro.');
@@ -3173,6 +3277,7 @@ Aperte REC para gravar com rolagem suave!</div>
     edVideo.muted = false;
     edVideo.volume = 1.0;
 
+    // Seek cleanly to Trim Start before starting recorder
     if (Math.abs((edVideo.currentTime || 0) - edTrimStart) > 0.05) {
       await new Promise((resolve) => {
         const done = () => { edVideo.removeEventListener('seeked', done); resolve(); };
@@ -3253,6 +3358,7 @@ Aperte REC para gravar com rolagem suave!</div>
     }
   }
 
+  // Editor UI Bindings
   document.getElementById('btnOpenEditorTop').onclick = () => openEditor(false);
   document.getElementById('btnEditRecorded').onclick = () => {
     const title = document.getElementById('exportModalTitle').textContent;
@@ -3275,6 +3381,7 @@ Aperte REC para gravar com rolagem suave!</div>
     const f = e.target.files[0];
     if (!f) return;
     const url = URL.createObjectURL(f);
+    // Gallery videos likely have raw audio, so turn on post Voice Studio filter by default
     edVoiceEnhance = true;
     document.getElementById('chkEdVoice').checked = true;
     updateEditorVoiceRouting();
@@ -3284,6 +3391,7 @@ Aperte REC para gravar com rolagem suave!</div>
   document.getElementById('edVideoInput').onchange = handleEdVideoFile;
   document.getElementById('edVideoInputEmpty').onchange = handleEdVideoFile;
 
+  // Trim Controls
   document.getElementById('btnEdSetIn').onclick = () => {
     if (!edLoaded || edExporting) return;
     const cur = Math.max(0, edVideo.currentTime || 0);
@@ -3314,6 +3422,7 @@ Aperte REC para gravar com rolagem suave!</div>
     showToast('Corte de pontas resetado');
   };
 
+  // Voice & Background Music Controls in Editor
   document.getElementById('chkEdVoice').onchange = (e) => {
     edVoiceEnhance = e.target.checked;
     ensureEditorAudio();
