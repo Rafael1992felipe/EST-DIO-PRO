@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Estúdio Pro" />
   <link rel="manifest" href="manifest.json" />
-  <title>Estúdio Pro v3.8 — Câmera Limpa v3.5 + Download Único Confiável</title>
+  <title>Estúdio Pro v3.9 — Chroma Anti-Corte de Rosto/Cabelo + Download Único</title>
   <!-- Opcional 100% offline: coloque mediabunny.cjs na mesma pasta do index.html no APK para ativar WebCodecs + Fast-Start MP4 -->
   <script src="mediabunny.cjs" onerror="window.__mbMissing=true"></script>
   <style>
@@ -164,7 +164,7 @@
     .pause-btn.show { display: inline-flex; }
 
     #prompter {
-      position: fixed; top: 56px; left: 50%; transform: translateX(-50%);
+      position: fixed; top: calc(env(safe-area-inset-top, 8px) + 56px); left: 50%; transform: translateX(-50%);
       width: min(92vw, 380px); height: 200px;
       background: rgba(0, 0, 0, 0.62);
       border: 1px solid rgba(255,255,255,0.24); border-radius: 14px;
@@ -546,7 +546,7 @@ Aperte REC para gravar com rolagem suave!</div>
 
   <div class="drawer" id="drawerChroma">
     <div class="drawer-head">
-      <span>🟢 Estúdio Virtual (v3.8)</span>
+      <span>🟢 Estúdio Virtual (v3.9)</span>
       <button class="btn" onclick="closeDrawers()">Fechar</button>
     </div>
     <div style="font-size:11px;color:#94a3b8;margin-bottom:4px" id="engineStatusLabel">Motor: verificando...</div>
@@ -555,7 +555,7 @@ Aperte REC para gravar com rolagem suave!</div>
     <div class="switch-card" id="chromaSwitchCard">
       <div>
         <div style="font-weight:800;font-size:13px">Projetar Estúdio Virtual ao Vivo</div>
-        <div style="font-size:11px;color:#94a3b8">Recorte suave HSV + câmera aberta 24 FPS</div>
+        <div style="font-size:11px;color:#94a3b8">Recorte HSV com proteção de pele/cabelo em movimento</div>
       </div>
       <input type="checkbox" id="chkChromaOn" style="width:22px;height:22px;accent-color:#22c55e;cursor:pointer" />
     </div>
@@ -964,7 +964,7 @@ Aperte REC para gravar com rolagem suave!</div>
   const prompterText = document.getElementById('prompterText');
 
   const state = {
-    v: 38,
+    v: 39,
     aspect: '9:16',
     quality: '720',
     layout: 'full',
@@ -1404,8 +1404,9 @@ Aperte REC para gravar com rolagem suave!</div>
 
       for (let i = 0; i < data.length; i += 4) {
         const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255;
+        if (g <= Math.max(r, b) + 0.03) continue;
         const [h, s, v] = rgbToHsvJS(r, g, b);
-        if (h >= 50 && h <= 175 && s >= 0.30 && v >= 0.14) {
+        if (h >= 55 && h <= 170 && s >= 0.30 && v >= 0.14) {
           const idx = Math.min(25, Math.floor((h - 50) / 5));
           bins[idx]++;
           sumR[idx] += data[i];
@@ -1415,7 +1416,7 @@ Aperte REC para gravar com rolagem suave!</div>
         }
       }
 
-      if (totalGreen < 220) {
+      if (totalGreen < 200) {
         if (!silent) showToast('Pano verde não detectado — use o Conta-Gotas.');
         return false;
       }
@@ -1440,7 +1441,7 @@ Aperte REC para gravar com rolagem suave!</div>
   }
 
   // =========================================================
-  // WebGL GPU Chroma Key (idêntico à v3.5)
+  // WebGL GPU Chroma Key v3.9 (Proteção de Pele/Cabelo + Anti-Corte em Movimento)
   // =========================================================
   const chromaCanvas = document.createElement('canvas');
   chromaCanvas.width = 720; chromaCanvas.height = 1280;
@@ -1494,14 +1495,25 @@ Aperte REC para gravar com rolagem suave!</div>
         dh = min(dh, 1.0 - dh);
         outDh = dh;
 
-        float hueTol = 0.025 + u_similarity * 0.15;
-        float hueSmooth = max(0.015, u_smoothness * 0.14);
-        float minSat = max(0.14, u_keyHsv.y * (0.46 - u_similarity * 0.34));
+        // Dominância relativa de verde (invariante à sombra): protege pele, orelha e cabelo escuro
+        float maxRB = max(col.r, col.b);
+        float relGreen = (col.g - maxRB) / max(col.g, 0.06);
+        float domStart = mix(0.045, 0.005, clamp(u_similarity, 0.0, 1.0));
+        float mGreenDom = clamp((relGreen - domStart) / 0.085, 0.0, 1.0);
+
+        float hueTol = 0.020 + u_similarity * 0.125;
+        float hueSmooth = max(0.020, u_smoothness * 0.16);
+        float minSat = max(0.18, u_keyHsv.y * (0.48 - u_similarity * 0.30));
 
         float mHue = 1.0 - clamp((dh - hueTol) / hueSmooth, 0.0, 1.0);
-        float mSat = clamp((hsv.y - minSat) / 0.15, 0.0, 1.0);
-        float mVal = clamp((hsv.z - 0.08) / 0.08, 0.0, 1.0);
-        return 1.0 - (mHue * mSat * mVal);
+        float mSat = clamp((hsv.y - minSat) / 0.16, 0.0, 1.0);
+        float mVal = clamp((hsv.z - 0.10) / 0.10, 0.0, 1.0);
+
+        // Proteção extra para tons quentes de pele (quando R >= G)
+        float skinGuard = clamp((col.r - col.g - 0.01) / 0.05, 0.0, 1.0);
+
+        float keyMask = mHue * mSat * mVal * mGreenDom * (1.0 - skinGuard);
+        return 1.0 - keyMask;
       }
 
       void main() {
@@ -1522,29 +1534,35 @@ Aperte REC para gravar com rolagem suave!</div>
         float dhCenter = 0.0;
         float aCenter = calcKeyAlpha(camColor, dhCenter);
 
+        // Suavização de borda que preserva cabelo e rosto durante movimento (sem morder para dentro)
         float dTmp = 0.0;
         float alpha = aCenter;
-        if (aCenter > 0.005 && aCenter < 0.995) {
+        if (aCenter > 0.002 && aCenter < 0.998) {
           float a1 = calcKeyAlpha(texture2D(u_cam, clamp(camUv + vec2( u_camTexel.x,  u_camTexel.y), 0.0, 1.0)).rgb, dTmp);
           float a2 = calcKeyAlpha(texture2D(u_cam, clamp(camUv + vec2(-u_camTexel.x,  u_camTexel.y), 0.0, 1.0)).rgb, dTmp);
           float a3 = calcKeyAlpha(texture2D(u_cam, clamp(camUv + vec2( u_camTexel.x, -u_camTexel.y), 0.0, 1.0)).rgb, dTmp);
           float a4 = calcKeyAlpha(texture2D(u_cam, clamp(camUv + vec2(-u_camTexel.x, -u_camTexel.y), 0.0, 1.0)).rgb, dTmp);
-          alpha = (aCenter * 2.0 + a1 + a2 + a3 + a4) / 6.0;
+          float avgA = (aCenter * 2.0 + a1 + a2 + a3 + a4) / 6.0;
+          alpha = mix(avgA, max(aCenter, avgA), 0.35);
         }
-        alpha = alpha * alpha * (3.0 - 2.0 * alpha);
+        alpha = clamp(alpha, 0.0, 1.0);
+        // Curva segura (sem NaN) que mantém a borda suave sem encolher a silhueta
+        alpha = alpha * (1.22 - 0.22 * alpha);
 
-        float hueTol = 0.025 + u_similarity * 0.15;
-        float hueSmooth = max(0.015, u_smoothness * 0.14);
+        // Despill reforçado na borda semi-transparente para eliminar halo verde no movimento
+        float hueTol = 0.020 + u_similarity * 0.125;
+        float hueSmooth = max(0.020, u_smoothness * 0.16);
         float maxRB = max(camColor.r, camColor.b);
         float avgRB = 0.5 * (camColor.r + camColor.b);
-        float spillLimit = mix(maxRB, avgRB, 0.22);
+        float spillLimit = mix(maxRB, avgRB, 0.28);
         float spillExcess = max(0.0, camColor.g - spillLimit);
-        float edgeZone = 1.0 - clamp((dhCenter - hueTol) / (hueSmooth * 2.5 + 0.06), 0.0, 1.0);
-        float spillFactor = u_spill * (0.35 + 0.65 * edgeZone);
+        float borderBoost = 1.0 - alpha;
+        float edgeZone = max(borderBoost, 1.0 - clamp((dhCenter - hueTol) / (hueSmooth * 2.5 + 0.06), 0.0, 1.0));
+        float spillFactor = clamp(u_spill * (0.40 + 0.65 * edgeZone), 0.0, 1.0);
         vec3 despilled = camColor;
         despilled.g -= spillExcess * spillFactor;
-        despilled.r += spillExcess * spillFactor * 0.10;
-        despilled.b += spillExcess * spillFactor * 0.12;
+        despilled.r += spillExcess * spillFactor * 0.08;
+        despilled.b += spillExcess * spillFactor * 0.10;
 
         vec3 outColor = mix(bgColor, clamp(despilled, 0.0, 1.0), alpha);
         gl_FragColor = vec4(outColor, 1.0);
@@ -1673,7 +1691,7 @@ Aperte REC para gravar com rolagem suave!</div>
     gl.uniform1f(chromaEngine.uBgOffsetY, state.chromaBgY);
     gl.uniform2f(chromaEngine.uCamUvScale, camUvScale[0], camUvScale[1]);
     gl.uniform2f(chromaEngine.uBgUvScale, bgUvScale[0], bgUvScale[1]);
-    gl.uniform2f(chromaEngine.uCamTexel, 1.25 / camVideo.videoWidth, 1.25 / camVideo.videoHeight);
+    gl.uniform2f(chromaEngine.uCamTexel, 1.0 / camVideo.videoWidth, 1.0 / camVideo.videoHeight);
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     return true;
@@ -1685,7 +1703,7 @@ Aperte REC para gravar com rolagem suave!</div>
     let w = parseFloat(prompter.style.width) || Math.min(vw * 0.92, 380);
     let h = parseFloat(prompter.style.height) || 200;
     let l = parseFloat(prompter.style.left) || 8;
-    let t = parseFloat(prompter.style.top) || 56;
+    let t = parseFloat(prompter.style.top) || 76;
     w = Math.max(200, Math.min(vw - 8, w));
     h = Math.max(110, Math.min(vh - 80, h));
     l = Math.max(4, Math.min(vw - w - 4, l));
@@ -1728,7 +1746,7 @@ Aperte REC para gravar com rolagem suave!</div>
       if (![0, 3, 5].includes(state.countdownSecs)) state.countdownSecs = 3;
       if (!['user', 'environment'].includes(state.facingMode)) state.facingMode = 'user';
       if (state.micMode === 'raw') state.voiceEnhance = false;
-      state.v = 38;
+      state.v = 39;
     } else {
       if (cleanSaved.aspect) state.aspect = cleanSaved.aspect;
       if (cleanSaved.quality) state.quality = cleanSaved.quality;
@@ -1811,7 +1829,7 @@ Aperte REC para gravar com rolagem suave!</div>
       const rect = prompter.getBoundingClientRect();
       localStorage.setItem('estudioPro_v2', JSON.stringify({
         ...state,
-        v: 38,
+        v: 39,
         script: document.getElementById('scriptInput').value,
         pBox: { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' }
       }));
@@ -1897,7 +1915,7 @@ Aperte REC para gravar com rolagem suave!</div>
   applyUI();
 
   // =========================================================
-  // Camera + Audio Init (Padrão limpo v3.5 sem crop nem min FPS)
+  // Camera + Audio Init (Padrão limpo v3.8)
   // =========================================================
   function showCamBanner(msg) {
     document.getElementById('camBannerMsg').textContent = msg;
@@ -1939,7 +1957,6 @@ Aperte REC para gravar com rolagem suave!</div>
       return;
     }
 
-    // Sempre solicita dimensões nativas do sensor (landscape) — o Android rotaciona sem dar zoom forçado
     const wantW = state.quality === '1080' ? 1920 : 1280;
     const wantH = state.quality === '1080' ? 1080 : 720;
 
@@ -2458,9 +2475,9 @@ Aperte REC para gravar com rolagem suave!</div>
     document.getElementById('chromaHexLabel').textContent = state.chromaColor.toUpperCase();
     saveState();
   };
-  document.getElementById('presetBright').onclick = () => { state.chromaSim = 0.28; state.chromaSmooth = 0.14; state.chromaSpill = 0.55; applyUI(); saveState(); };
-  document.getElementById('presetBalanced').onclick = () => { state.chromaSim = 0.34; state.chromaSmooth = 0.18; state.chromaSpill = 0.70; applyUI(); saveState(); };
-  document.getElementById('presetShadow').onclick = () => { state.chromaSim = 0.48; state.chromaSmooth = 0.22; state.chromaSpill = 0.85; applyUI(); saveState(); };
+  document.getElementById('presetBright').onclick = () => { state.chromaSim = 0.28; state.chromaSmooth = 0.16; state.chromaSpill = 0.65; applyUI(); saveState(); };
+  document.getElementById('presetBalanced').onclick = () => { state.chromaSim = 0.34; state.chromaSmooth = 0.20; state.chromaSpill = 0.78; applyUI(); saveState(); };
+  document.getElementById('presetShadow').onclick = () => { state.chromaSim = 0.46; state.chromaSmooth = 0.24; state.chromaSpill = 0.88; applyUI(); saveState(); };
 
   document.getElementById('chromaSim').oninput = (e) => { state.chromaSim = parseFloat(e.target.value); applyUI(); saveState(); };
   document.getElementById('chromaSmooth').oninput = (e) => { state.chromaSmooth = parseFloat(e.target.value); applyUI(); saveState(); };
@@ -2684,7 +2701,7 @@ Aperte REC para gravar com rolagem suave!</div>
     }
   };
 
-  // Topbar Controls (trocar 9:16 <-> 16:9 sem reiniciar a câmera)
+  // Topbar Controls
   document.getElementById('btnAspect').onclick = () => {
     if (isRecording) return;
     state.aspect = state.aspect === '9:16' ? '16:9' : '9:16';
@@ -2845,7 +2862,9 @@ Aperte REC para gravar com rolagem suave!</div>
     e.target.classList.toggle('on', scrolling);
   };
   document.getElementById('btnResetPos').onclick = () => {
-    prompter.style.left = '50%'; prompter.style.top = '56px';
+    const topbar = document.querySelector('.topbar');
+    const safeTop = topbar ? Math.round(topbar.getBoundingClientRect().bottom + 8) : 76;
+    prompter.style.left = '50%'; prompter.style.top = safeTop + 'px';
     prompter.style.width = 'min(92vw, 380px)'; prompter.style.height = '200px';
     prompter.style.transform = 'translateX(-50%)';
     updatePrompterPadding();
