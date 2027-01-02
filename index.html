@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Estúdio Pro" />
   <link rel="manifest" href="manifest.json" />
-  <title>Estúdio Pro v4.0 — Teleprompter Livre + Prints ao Vivo + Boot Seguro</title>
+  <title>Estúdio Pro v4.1 — Chroma Sem Halo + Prints Livres + React Independente</title>
   <!-- Opcional 100% offline: coloque mediabunny.cjs na mesma pasta do index.html no APK para ativar WebCodecs + Fast-Start MP4 -->
   <script src="mediabunny.cjs" defer onerror="window.__mbMissing=true"></script>
   <style>
@@ -168,6 +168,23 @@
     .lp-handle.h-ne { top: -8px; right: -8px; width: 16px; height: 16px; border-radius: 50%; cursor: nesw-resize; }
     .lp-handle.h-sw { bottom: -8px; left: -8px; width: 16px; height: 16px; border-radius: 50%; cursor: nesw-resize; }
     .lp-handle.h-se { bottom: -8px; right: -8px; width: 16px; height: 16px; border-radius: 50%; cursor: nwse-resize; }
+
+    
+    /* Overlay HTML interativo para arrastar/redimensionar print no Editor Pós-Gravação */
+    #edPrintOverlay {
+      position: absolute; z-index: 12; display: none;
+      border: 2px dashed #facc15;
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.65);
+      touch-action: none; pointer-events: auto; cursor: move;
+    }
+    #edPrintOverlay.show { display: block; }
+    #edPrintOverlay .lp-mini-bar { top: -26px; font-size: 9px; padding: 1px 6px; }
+    .lp-quick-react-btn {
+      border: 1px solid #22c55e; background: rgba(20, 83, 45, 0.9);
+      color: #bbf7d0; border-radius: 999px; padding: 4px 10px;
+      font-size: 11px; font-weight: 800; cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+    .lp-quick-react-btn.playing { background: #facc15; color: #09090b; border-color: #facc15; }
 
     /* Lista de prints pré-selecionados */
     .lp-list { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
@@ -646,7 +663,7 @@ Aperte REC para gravar com rolagem suave!</div>
   <!-- Novo Drawer Menu / Ajustes (recebe todos os ícones movidos do topo) -->
   <div class="drawer" id="drawerMenu">
     <div class="drawer-head">
-      <span>⚙️ Menu & Ajustes Rápidos (v4.0)</span>
+      <span>⚙️ Menu & Ajustes Rápidos (v4.1)</span>
       <button class="btn" onclick="closeDrawers()">Fechar</button>
     </div>
     <div class="menu-grid">
@@ -665,7 +682,7 @@ Aperte REC para gravar com rolagem suave!</div>
 
   <div class="drawer" id="drawerChroma">
     <div class="drawer-head">
-      <span>🟢 Estúdio Virtual (v4.0)</span>
+      <span>🟢 Estúdio Virtual (v4.1)</span>
       <button class="btn" onclick="closeDrawers()">Fechar</button>
     </div>
     <div style="font-size:11px;color:#94a3b8;margin-bottom:4px" id="engineStatusLabel">Motor: verificando...</div>
@@ -958,6 +975,20 @@ Aperte REC para gravar com rolagem suave!</div>
       <div class="ed-stage-panel">
         <div class="ed-canvas-wrap">
           <canvas id="edCanvas" width="1280" height="720"></canvas>
+          <div id="edPrintOverlay">
+            <div class="lp-mini-bar">
+              <span id="edOvOverlayTitle">Print</span>
+              <button type="button" id="btnEdOvDone" title="Concluir posicionamento">✓</button>
+            </div>
+            <div class="lp-handle h-n" data-ed-handle="n"></div>
+            <div class="lp-handle h-s" data-ed-handle="s"></div>
+            <div class="lp-handle h-w" data-ed-handle="w"></div>
+            <div class="lp-handle h-e" data-ed-handle="e"></div>
+            <div class="lp-handle h-nw" data-ed-handle="nw"></div>
+            <div class="lp-handle h-ne" data-ed-handle="ne"></div>
+            <div class="lp-handle h-sw" data-ed-handle="sw"></div>
+            <div class="lp-handle h-se" data-ed-handle="se"></div>
+          </div>
           <div id="edEmptyMsg">
             <div style="font-size:28px">🎬</div>
             <div><b>Nenhum vídeo carregado</b></div>
@@ -1072,6 +1103,8 @@ Aperte REC para gravar com rolagem suave!</div>
 
   // Frame Tracking & FPS Meter
   let camFrameSeq = 0;
+  let lastUploadedCamSeq = -1;
+  let exportModalOpen = false;
   let lastWatchdogSeq = -1;
   let lastDecodedCount = -1;
   let staleChecks = 0;
@@ -1108,7 +1141,7 @@ Aperte REC para gravar com rolagem suave!</div>
   const prompterText = document.getElementById('prompterText');
 
   const state = {
-    v: 40,
+    v: 41,
     aspect: '9:16',
     quality: '720',
     layout: 'full',
@@ -1464,8 +1497,22 @@ Aperte REC para gravar com rolagem suave!</div>
   function renderLivePrintsUI() {
     // Barra rápida flutuante
     lpQuickBar.innerHTML = '';
-    if (livePrints.length > 0) {
+    if (hasReactVideo || livePrints.length > 0) {
       lpQuickBar.classList.add('show');
+      if (hasReactVideo) {
+        const rb = document.createElement('button');
+        rb.type = 'button';
+        rb.id = 'btnQuickReactPlay';
+        rb.className = 'lp-quick-react-btn' + (!reactVideo.paused ? ' playing' : '');
+        rb.textContent = reactVideo.paused ? '▶ React' : '⏸ React';
+        rb.onclick = () => {
+          if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+          if (reactVideo.paused) reactVideo.play().catch(() => {});
+          else reactVideo.pause();
+          renderLivePrintsUI();
+        };
+        lpQuickBar.appendChild(rb);
+      }
       livePrints.forEach((p, idx) => {
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -1504,6 +1551,7 @@ Aperte REC para gravar com rolagem suave!</div>
             <div class="lp-name">#${idx + 1} · ${escapeHtml(p.name)}</div>
             <div style="font-size:10px;color:#94a3b8">${p.marker ? 'Gatilho: ' + escapeHtml(p.marker) : 'Sem gatilho (acionamento manual)'}</div>
           </div>
+          <button type="button" class="ed-step-btn" data-lp-act="position" title="Posicionar e redimensionar na tela antes de gravar">Posicionar</button>
           <button type="button" class="ed-step-btn" data-lp-act="toggle" style="${p.id === activeLivePrintId ? 'background:#facc15;color:#09090b' : ''}">${p.id === activeLivePrintId ? 'Ocultar' : 'Mostrar'}</button>
           <button type="button" class="ed-step-btn" data-lp-act="del" style="color:#fca5a5">🗑️</button>
         </div>
@@ -1512,6 +1560,11 @@ Aperte REC para gravar com rolagem suave!</div>
           <button type="button" class="ed-step-btn" data-lp-act="insert" title="Inserir marcador no fim do roteiro">+Texto</button>
         </div>
       `;
+      card.querySelector('[data-lp-act="position"]').onclick = () => {
+        showLivePrintById(p.id);
+        closeDrawers();
+        showToast('Arraste e puxe qualquer borda/canto. A posição fica salva!');
+      };
       card.querySelector('[data-lp-act="toggle"]').onclick = () => {
         setActiveLivePrint(p.id);
         if (activeLivePrintId === p.id) closeDrawers();
@@ -1905,10 +1958,8 @@ Aperte REC para gravar com rolagem suave!</div>
     if (!studioBgSource) return;
     const sw = studioBgSource.naturalWidth || studioBgSource.width || 1280;
     const sh = studioBgSource.naturalHeight || studioBgSource.height || 720;
-    const maxDim = 1280;
-    const scale = Math.min(1, maxDim / Math.max(sw, sh));
-    const pw = Math.max(2, Math.round(sw * scale));
-    const ph = Math.max(2, Math.round(sh * scale));
+    const pw = Math.max(2, Math.round((canvas.width || 720) / 2) * 2);
+    const ph = Math.max(2, Math.round((canvas.height || 1280) / 2) * 2);
     bgProcessedCanvas.width = pw;
     bgProcessedCanvas.height = ph;
     const bctx = bgProcessedCanvas.getContext('2d');
@@ -1916,7 +1967,13 @@ Aperte REC para gravar com rolagem suave!</div>
     const blurPx = Math.round(state.chromaBlur * 10);
     bctx.filter = blurPx > 0 ? `blur(${blurPx}px)` : 'none';
     const pad = blurPx * 2;
-    bctx.drawImage(studioBgSource, -pad, -pad, pw + pad * 2, ph + pad * 2);
+    // Recorte cover exato na proporção do canvas para evitar distorção na gravação
+    const sRatio = sw / sh;
+    const dRatio = pw / ph;
+    let rw, rh;
+    if (sRatio > dRatio) { rh = ph + pad * 2; rw = rh * sRatio; }
+    else { rw = pw + pad * 2; rh = rw / sRatio; }
+    bctx.drawImage(studioBgSource, (pw - rw) / 2, (ph - rh) / 2, rw, rh);
     bctx.filter = 'none';
     studioBgDirty = true;
   }
@@ -2107,21 +2164,22 @@ Aperte REC para gravar com rolagem suave!</div>
           alpha = mix(avgA, max(aCenter, avgA), 0.35);
         }
         alpha = clamp(alpha, 0.0, 1.0);
-        alpha = alpha * (1.22 - 0.22 * alpha);
+        // Leve choke nas bordas semi-transparentes (evita estouro verde em braços e cabeça)
+        alpha = smoothstep(0.06, 0.94, alpha);
 
         float hueTol = 0.020 + u_similarity * 0.125;
         float hueSmooth = max(0.020, u_smoothness * 0.16);
         float maxRB = max(camColor.r, camColor.b);
         float avgRB = 0.5 * (camColor.r + camColor.b);
-        float spillLimit = mix(maxRB, avgRB, 0.28);
+        float spillLimit = mix(maxRB, avgRB, 0.35);
         float spillExcess = max(0.0, camColor.g - spillLimit);
         float borderBoost = 1.0 - alpha;
-        float edgeZone = max(borderBoost, 1.0 - clamp((dhCenter - hueTol) / (hueSmooth * 2.5 + 0.06), 0.0, 1.0));
-        float spillFactor = clamp(u_spill * (0.40 + 0.65 * edgeZone), 0.0, 1.0);
+        float edgeZone = max(borderBoost, 1.0 - clamp((dhCenter - hueTol) / (hueSmooth * 3.0 + 0.09), 0.0, 1.0));
+        float spillFactor = clamp(u_spill * (0.52 + 0.68 * edgeZone), 0.0, 1.0);
         vec3 despilled = camColor;
         despilled.g -= spillExcess * spillFactor;
-        despilled.r += spillExcess * spillFactor * 0.08;
-        despilled.b += spillExcess * spillFactor * 0.10;
+        despilled.r += spillExcess * spillFactor * 0.06;
+        despilled.b += spillExcess * spillFactor * 0.09;
 
         vec3 outColor = mix(bgColor, clamp(despilled, 0.0, 1.0), alpha);
         gl_FragColor = vec4(outColor, 1.0);
@@ -2188,6 +2246,7 @@ Aperte REC para gravar com rolagem suave!</div>
       uCamTexel: gl.getUniformLocation(prog, 'u_camTexel')
     };
     studioBgDirty = true;
+    lastUploadedCamSeq = -1;
     gl.viewport(0, 0, chromaCanvas.width, chromaCanvas.height);
   }
 
@@ -2218,12 +2277,16 @@ Aperte REC para gravar com rolagem suave!</div>
       gl.viewport(0, 0, targetW, targetH);
     }
 
-    try {
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, chromaEngine.camTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, camVideo);
-    } catch (e) {
-      return false;
+    const hasNewCamFrame = (camFrameSeq === 0) || (camFrameSeq !== lastUploadedCamSeq);
+    if (hasNewCamFrame) {
+      try {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, chromaEngine.camTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, camVideo);
+        lastUploadedCamSeq = camFrameSeq;
+      } catch (e) {
+        return false;
+      }
     }
 
     if (studioBgDirty && bgProcessedCanvas.width) {
@@ -2233,10 +2296,10 @@ Aperte REC para gravar com rolagem suave!</div>
       studioBgDirty = false;
     }
 
-    const bgW = bgProcessedCanvas.width || 1280;
-    const bgH = bgProcessedCanvas.height || 720;
+    const bgW = bgProcessedCanvas.width || targetW;
+    const bgH = bgProcessedCanvas.height || targetH;
     const camUvScale = calcCoverUvScale(camVideo.videoWidth, camVideo.videoHeight, targetW, targetH);
-    const bgUvScale = calcCoverUvScale(bgW, bgH, targetW, targetH);
+    const bgUvScale = (Math.abs((bgW / bgH) - (targetW / targetH)) < 0.02) ? [1.0, 1.0] : calcCoverUvScale(bgW, bgH, targetW, targetH);
     const keyHsv = hexToHsvNorm(state.chromaColor);
 
     gl.uniform3f(chromaEngine.uKeyHsv, keyHsv[0], keyHsv[1], keyHsv[2]);
@@ -2306,7 +2369,7 @@ Aperte REC para gravar com rolagem suave!</div>
       if (![0, 3, 5].includes(state.countdownSecs)) state.countdownSecs = 3;
       if (!['user', 'environment'].includes(state.facingMode)) state.facingMode = 'user';
       if (state.micMode === 'raw') state.voiceEnhance = false;
-      state.v = 40;
+      state.v = 41;
     } else {
       if (cleanSaved.aspect) state.aspect = cleanSaved.aspect;
       if (cleanSaved.quality) state.quality = cleanSaved.quality;
@@ -2391,7 +2454,7 @@ Aperte REC para gravar com rolagem suave!</div>
       const rect = prompter.getBoundingClientRect();
       localStorage.setItem('estudioPro_v2', JSON.stringify({
         ...state,
-        v: 40,
+        v: 41,
         script: document.getElementById('scriptInput').value,
         pBox: { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' }
       }));
@@ -2413,6 +2476,7 @@ Aperte REC para gravar com rolagem suave!</div>
     canvas.height = isLand ? shortSide : longSide;
     document.body.classList.toggle('landscape', isLand);
     document.getElementById('btnAspect').textContent = state.aspect;
+    rebuildProcessedBg();
     setTimeout(syncLivePrintOverlay, 40);
   }
 
@@ -2686,7 +2750,7 @@ Aperte REC para gravar com rolagem suave!</div>
   document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(ensureCameraAlive, 300); });
   window.addEventListener('focus', () => setTimeout(ensureCameraAlive, 350));
   window.addEventListener('pageshow', () => setTimeout(ensureCameraAlive, 350));
-  window.addEventListener('resize', () => { clampPrompterBoxToViewport(); syncLivePrintOverlay(); });
+  window.addEventListener('resize', () => { clampPrompterBoxToViewport(); syncLivePrintOverlay(); syncEdPrintOverlay(); });
 
   document.getElementById('btnRetryCam').onclick = () => initCamera(false);
   document.getElementById('btnReconnectCam').onclick = () => { closeDrawers(); initCamera(false); };
@@ -2799,7 +2863,7 @@ Aperte REC para gravar com rolagem suave!</div>
   let lastRecordedDuration = 0;
 
   function renderLoop(now) {
-    if (editorOpen) {
+    if (editorOpen || exportModalOpen) {
       lastFrameTime = now;
       lastCanvasDraw = now;
       requestAnimationFrame(renderLoop);
@@ -3119,6 +3183,8 @@ Aperte REC para gravar com rolagem suave!</div>
     document.getElementById('btnEditRecorded').textContent = isFinalExport ? '✂️ Voltar ao Editor' : '✂️ Colocar Prints';
     document.getElementById('btnEditRecorded').style.display = 'inline-block';
     document.getElementById('previewPlayback').src = url;
+    exportModalOpen = true;
+    livePrintOverlay.classList.remove('show');
     document.getElementById('exportModal').classList.add('show');
   }
 
@@ -3387,10 +3453,12 @@ Aperte REC para gravar com rolagem suave!</div>
     if (reactVideoUrl) revokeUrlSafe(reactVideoUrl);
     reactVideoUrl = URL.createObjectURL(f);
     reactVideo.src = reactVideoUrl;
-    reactVideo.play().catch(() => {});
+    reactVideo.pause();
     hasReactVideo = true;
     document.getElementById('reactControls').style.display = 'block';
     if (state.layout === 'full') document.querySelector('[data-layout="pip"]').click();
+    renderLivePrintsUI();
+    showToast('🎬 Vídeo React pronto (pausado). Use ▶ React quando quiser.');
     e.target.value = '';
     setTimeout(ensureCameraAlive, 300);
   };
@@ -3401,8 +3469,9 @@ Aperte REC para gravar com rolagem suave!</div>
     if (reactVideoUrl) { revokeUrlSafe(reactVideoUrl); reactVideoUrl = null; }
     document.getElementById('reactControls').style.display = 'none';
     renderThumbs();
+    renderLivePrintsUI();
   };
-  document.getElementById('btnReactPlay').onclick = () => reactVideo.paused ? reactVideo.play() : reactVideo.pause();
+  document.getElementById('btnReactPlay').onclick = () => { if (reactVideo.paused) reactVideo.play().catch(() => {}); else reactVideo.pause(); renderLivePrintsUI(); };
   document.getElementById('btnReactRestart').onclick = () => { reactVideo.currentTime = 0; reactVideo.play(); };
   document.getElementById('btnReactMute').onclick = (e) => {
     reactMuted = !reactMuted;
@@ -3530,7 +3599,7 @@ Aperte REC para gravar com rolagem suave!</div>
   const edEmptyMsg = document.getElementById('edEmptyMsg');
 
   let edLoaded = false, edDuration = 0, edTrimStart = 0, edTrimEnd = 0;
-  let edOverlays = [], edNextId = 1, edRafId = null;
+  let edOverlays = [], edNextId = 1, edRafId = null, edActiveDragId = null;
   let edExporting = false, edCancelRequested = false;
   let edRecorder = null, edExportEngine = 'none';
   let edMbOutput = null, edMbVideoSource = null, edMbAudioSource = null;
@@ -3628,6 +3697,7 @@ Aperte REC para gravar com rolagem suave!</div>
     if (isRecording) { showToast('Pare a gravação antes de abrir o Editor.'); return; }
     closeDrawers();
     livePrintOverlay.classList.remove('show');
+    exportModalOpen = false;
     document.getElementById('exportModal').classList.remove('show');
     try { document.getElementById('previewPlayback').pause(); } catch (e) {}
 
@@ -3735,6 +3805,16 @@ Aperte REC para gravar com rolagem suave!</div>
       if (imgRatio > cRatio) { rh = H * enterZoom; rw = rh * imgRatio; }
       else { rw = W * enterZoom; rh = rw / imgRatio; }
       edCtx.drawImage(ov.img, (W - rw) / 2, (H - rh) / 2, rw, rh);
+      edCtx.restore();
+      return;
+    }
+
+    if (ov.mode === 'free') {
+      const dx = Math.round((ov.x ?? 0.15) * W);
+      const dy = Math.round((ov.y ?? 0.18) * H);
+      const dw = Math.round((ov.w ?? 0.70) * W);
+      const dh = Math.round((ov.h ?? 0.36) * H);
+      edCtx.drawImage(ov.img, dx, dy, dw, dh);
       edCtx.restore();
       return;
     }
@@ -3903,6 +3983,7 @@ Aperte REC para gravar com rolagem suave!</div>
             <div class="ed-card-name">#${idx + 1} · ${ov.name}</div>
             <div class="ed-card-range">⏱ ${fmtTime(ov.start)} → ${fmtTime(endT)} (${ov.duration.toFixed(0)}s)</div>
           </div>
+          <button class="ed-step-btn" data-act="drag" title="Mover/redimensionar com o dedo">✋</button>
           <button class="ed-step-btn" data-act="jump" title="Ver no vídeo">👁️</button>
           <button class="ed-step-btn" data-act="here" title="Trazer para o tempo atual">📍</button>
           <button class="ed-step-btn" data-act="del" style="color:#fca5a5" title="Remover">🗑️</button>
@@ -3931,6 +4012,7 @@ Aperte REC para gravar com rolagem suave!</div>
           <div class="ed-box">
             <div class="ed-box-lbl"><span>Posição / Estilo</span></div>
             <select data-act="mode">
+              <option value="free" ${ov.mode === 'free' ? 'selected' : ''}>Livre (Arrastar no Vídeo)</option>
               <option value="center" ${ov.mode === 'center' ? 'selected' : ''}>Destaque Central (Doc)</option>
               <option value="right" ${ov.mode === 'right' ? 'selected' : ''}>Lado Direito (Você Visível)</option>
               <option value="left" ${ov.mode === 'left' ? 'selected' : ''}>Lado Esquerdo (Você Visível)</option>
@@ -3953,6 +4035,17 @@ Aperte REC para gravar com rolagem suave!</div>
           revokeUrlSafe(ov.img?.src);
           edOverlays = edOverlays.filter(x => x.id !== ov.id);
           renderEditorList(); drawEditorFrame();
+        } else if (act === 'drag') {
+          ov.mode = 'free';
+          if (typeof ov.x !== 'number') { ov.x = 0.14; ov.y = 0.18; ov.w = 0.72; ov.h = 0.36; }
+          edActiveDragId = ov.id;
+          if (edLoaded) {
+            edVideo.currentTime = Math.min(edDuration, ov.start + Math.min(0.5, ov.duration / 2));
+            drawEditorFrame();
+          }
+          renderEditorList();
+          syncEdPrintOverlay();
+          showToast('Arraste o print ou puxe as bordas sobre o vídeo');
         } else if (act === 'jump') {
           if (edLoaded) { edVideo.currentTime = Math.min(edDuration, ov.start + Math.min(0.5, ov.duration / 2)); drawEditorFrame(); }
         } else if (act === 'here') {
@@ -3969,7 +4062,17 @@ Aperte REC para gravar com rolagem suave!</div>
         else if (act === 'd+2') { ov.duration = Math.min(60, ov.duration + 2); renderEditorList(); drawEditorFrame(); }
       });
 
-      card.querySelector('[data-act="mode"]').onchange = (e) => { ov.mode = e.target.value; drawEditorFrame(); };
+      card.querySelector('[data-act="mode"]').onchange = (e) => {
+        ov.mode = e.target.value;
+        if (ov.mode === 'free') {
+          if (typeof ov.x !== 'number') { ov.x = 0.14; ov.y = 0.18; ov.w = 0.72; ov.h = 0.36; }
+          edActiveDragId = ov.id;
+        } else if (edActiveDragId === ov.id) {
+          edActiveDragId = null;
+        }
+        syncEdPrintOverlay();
+        drawEditorFrame();
+      };
       card.querySelector('[data-act="scale"]').oninput = (e) => {
         ov.scale = parseFloat(e.target.value);
         e.target.previousElementSibling.lastElementChild.textContent = Math.round(ov.scale * 100) + '%';
@@ -3993,6 +4096,8 @@ Aperte REC para gravar com rolagem suave!</div>
     document.getElementById('edProgFill').style.width = '0%';
     document.getElementById('edProgPct').textContent = '0%';
     document.getElementById('edRenderStatus').textContent = 'Preparando corte, voz e trilha...';
+    edActiveDragId = null;
+    edPrintOverlay.classList.remove('show');
     document.getElementById('edRenderOverlay').classList.add('show');
 
     try { if (navigator.wakeLock) edWakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
@@ -4144,7 +4249,9 @@ Aperte REC para gravar com rolagem suave!</div>
   document.getElementById('btnCloseExport').onclick = () => {
     if (isSavingVideo) return;
     try { document.getElementById('previewPlayback').pause(); } catch (e) {}
+    exportModalOpen = false;
     document.getElementById('exportModal').classList.remove('show');
+    syncLivePrintOverlay();
   };
   document.getElementById('btnEdClose').onclick = closeEditor;
   document.getElementById('btnEdExport').onclick = startEditorExport;
@@ -4264,7 +4371,8 @@ Aperte REC para gravar com rolagem suave!</div>
           name: (file.name.replace(/\.[^/.]+$/, '').replace(/[<>&"]/g, '').slice(0, 26)) || `Print ${edNextId}`,
           start: baseT + idx * 7,
           duration: 6,
-          mode: 'center',
+          mode: 'free',
+          x: 0.14, y: 0.18, w: 0.72, h: 0.36,
           scale: 0.88
         });
         renderEditorList(); drawEditorFrame();
@@ -4276,9 +4384,103 @@ Aperte REC para gravar com rolagem suave!</div>
     showToast(files.length > 1 ? `🖼️ ${files.length} prints adicionados!` : `🖼️ Print inserido em ${fmtTime(baseT)}`);
   };
 
+
+  const edPrintOverlay = document.getElementById('edPrintOverlay');
+  const edOvOverlayTitle = document.getElementById('edOvOverlayTitle');
+  function syncEdPrintOverlay() {
+    if (!editorOpen || edExporting || !edActiveDragId) {
+      edPrintOverlay.classList.remove('show');
+      return;
+    }
+    const ov = edOverlays.find(o => o.id === edActiveDragId);
+    if (!ov || ov.mode !== 'free') {
+      edPrintOverlay.classList.remove('show');
+      return;
+    }
+    const wrap = edCanvas.parentElement.getBoundingClientRect();
+    const cr = edCanvas.getBoundingClientRect();
+    if (cr.width < 10 || cr.height < 10) {
+      edPrintOverlay.classList.remove('show');
+      return;
+    }
+    ov.w = Math.max(0.08, Math.min(1.0, ov.w ?? 0.72));
+    ov.h = Math.max(0.06, Math.min(1.0, ov.h ?? 0.36));
+    ov.x = Math.max(0.0, Math.min(1.0 - ov.w, ov.x ?? 0.14));
+    ov.y = Math.max(0.0, Math.min(1.0 - ov.h, ov.y ?? 0.18));
+    edPrintOverlay.style.left = (cr.left - wrap.left + ov.x * cr.width) + 'px';
+    edPrintOverlay.style.top = (cr.top - wrap.top + ov.y * cr.height) + 'px';
+    edPrintOverlay.style.width = (ov.w * cr.width) + 'px';
+    edPrintOverlay.style.height = (ov.h * cr.height) + 'px';
+    edOvOverlayTitle.textContent = (ov.name || 'Print').slice(0, 14);
+    edPrintOverlay.classList.add('show');
+  }
+
+  let edDrag = null;
+  function startEdDrag(e, handle) {
+    const ov = edOverlays.find(o => o.id === edActiveDragId);
+    if (!ov) return;
+    e.preventDefault(); e.stopPropagation();
+    const cr = edCanvas.getBoundingClientRect();
+    if (cr.width < 10 || cr.height < 10) return;
+    edDrag = {
+      handle, startX: e.clientX, startY: e.clientY,
+      cw: cr.width, ch: cr.height,
+      ox: ov.x, oy: ov.y, ow: ov.w, oh: ov.h, ov
+    };
+    window.addEventListener('pointermove', moveEdDrag);
+    window.addEventListener('pointerup', endEdDrag);
+    window.addEventListener('pointercancel', endEdDrag);
+  }
+  function moveEdDrag(e) {
+    if (!edDrag) return;
+    const ov = edDrag.ov;
+    const dx = (e.clientX - edDrag.startX) / edDrag.cw;
+    const dy = (e.clientY - edDrag.startY) / edDrag.ch;
+    const h = edDrag.handle;
+    const minW = 0.08, minH = 0.06;
+    if (h === 'move') {
+      ov.x = Math.max(0, Math.min(1 - edDrag.ow, edDrag.ox + dx));
+      ov.y = Math.max(0, Math.min(1 - edDrag.oh, edDrag.oy + dy));
+    } else {
+      let nx = edDrag.ox, ny = edDrag.oy, nw = edDrag.ow, nh = edDrag.oh;
+      if (h.includes('e')) nw = Math.max(minW, Math.min(1 - nx, edDrag.ow + dx));
+      if (h.includes('w')) {
+        const right = edDrag.ox + edDrag.ow;
+        nx = Math.max(0, Math.min(right - minW, edDrag.ox + dx));
+        nw = right - nx;
+      }
+      if (h.includes('s')) nh = Math.max(minH, Math.min(1 - ny, edDrag.oh + dy));
+      if (h.includes('n')) {
+        const bottom = edDrag.oy + edDrag.oh;
+        ny = Math.max(0, Math.min(bottom - minH, edDrag.oy + dy));
+        nh = bottom - ny;
+      }
+      ov.x = nx; ov.y = ny; ov.w = nw; ov.h = nh;
+    }
+    syncEdPrintOverlay();
+    drawEditorFrame();
+  }
+  function endEdDrag() {
+    edDrag = null;
+    window.removeEventListener('pointermove', moveEdDrag);
+    window.removeEventListener('pointerup', endEdDrag);
+    window.removeEventListener('pointercancel', endEdDrag);
+  }
+  edPrintOverlay.addEventListener('pointerdown', (e) => {
+    if (e.target.tagName === 'BUTTON') return;
+    startEdDrag(e, (e.target.dataset && e.target.dataset.edHandle) || 'move');
+  });
+  document.getElementById('btnEdOvDone').onclick = (e) => {
+    e.stopPropagation();
+    edActiveDragId = null;
+    edPrintOverlay.classList.remove('show');
+  };
+
   document.getElementById('btnEdClearAll').onclick = () => {
     edOverlays.forEach(ov => revokeUrlSafe(ov.img?.src));
     edOverlays = [];
+    edActiveDragId = null;
+    edPrintOverlay.classList.remove('show');
     renderEditorList(); drawEditorFrame();
   };
 
